@@ -1,0 +1,416 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<title>Floor Layout Sketch1</title>
+<link rel="manifest" href="manifest.webmanifest">
+<meta name="theme-color" content="#2563eb">
+<link rel="icon" href="icon-192.png">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<style>
+:root{--bg:#f6f6f4;--fg:#1d1d1b;--panel:#fff;--line:#d5d5d0;--grid:#e4e4df;--acc:#2563eb;--ref:#ea7a10;box-sizing:border-box;padding-top:env(safe-area-inset-top,0px);padding-bottom:env(safe-area-inset-bottom,0px)}
+@media (prefers-color-scheme:dark){:root:not([data-theme="light"]){--bg:#1b1b1a;--fg:#ececea;--panel:#262624;--line:#3c3c39;--grid:#2f2f2d}}
+:root[data-theme="dark"]{--bg:#1b1b1a;--fg:#ececea;--panel:#262624;--line:#3c3c39;--grid:#2f2f2d}
+*{box-sizing:border-box}
+[hidden]{display:none!important}
+html,body{height:100%;margin:0}
+body{background:var(--bg);color:var(--fg);font:13px system-ui,sans-serif;display:flex;flex-direction:column;overflow:hidden}
+button,select,input{font:inherit;color:var(--fg);background:var(--bg);border:1px solid var(--line);border-radius:6px;padding:5px 8px}
+button{cursor:pointer}button.p{background:var(--acc);color:#fff;border-color:var(--acc)}
+input{width:56px}input.t{width:92px}
+#top{display:flex;gap:4px;padding:4px 6px;background:var(--panel);border-bottom:1px solid var(--line);align-items:center}
+#top select{flex:1;min-width:0}
+#menu{background:var(--panel);border-bottom:1px solid var(--line);padding:6px;display:flex;flex-direction:column;gap:6px}
+#cv{flex:1;min-height:0;position:relative}
+canvas{position:absolute;inset:0;width:100%;height:100%;touch-action:none}
+#bot{background:var(--panel);border-top:1px solid var(--line);padding:4px 6px;display:flex;flex-direction:column;gap:4px;max-height:55vh;overflow:auto}
+#st{font-size:12px;line-height:1.3;max-height:32px;overflow:hidden}
+#st b{margin-right:6px}
+#tabs{display:flex;gap:4px}#tabs button{flex:1;padding:8px 4px}
+.row{display:flex;gap:4px;flex-wrap:wrap;align-items:center}
+.lbl{font-size:12px;opacity:.7}
+.dir button{min-width:40px}.dir button.on{background:var(--acc);color:#fff;border-color:var(--acc)}
+</style>
+</head>
+<body>
+<div id="top">
+  <select id="pj"></select>
+  <button id="undo">Undo</button><button id="fit">Fit</button><button class="p" id="exp">Export</button><button id="mn">&#9776;</button>
+</div>
+<div id="menu" hidden>
+  <div class="row"><input class="t" id="pn" placeholder="floor name"><button id="pnew">New floor</button><button id="pren">Rename</button><button id="pdel">Delete floor</button></div>
+  <div class="row"><button id="bk">Backup</button><button id="rs">Restore</button><button id="lkall">Lock all</button><button id="ulall">Unlock all</button></div>
+  <input type="file" id="fi" accept=".json" hidden>
+</div>
+<div id="cv"><canvas id="c"></canvas></div>
+<div id="bot">
+  <div id="st"><b id="info">none</b><span id="msg">Tap a shape to select it. Use the tabs below.</span></div>
+  <div class="row" id="drow" hidden><span class="lbl">Door</span>
+    <select id="dk"><option value="single">Single door</option><option value="double">Double door</option></select>
+    <select id="dh"><option value="a">Hinge: left/bottom</option><option value="b">Hinge: right/top</option></select>
+    <select id="ds"><option value="a">Swing: down/left</option><option value="b" selected>Swing: up/right</option></select></div>
+  <div id="tp-add" hidden>
+    <div class="row">W<input id="nw" type="number" step="0.01" value="0.5"> H<input id="nh" type="number" step="0.01" value="0.5">
+      <select id="nt"><option value="pillar">Pillar</option><option value="wall">Wall</option><option value="door">Door</option><option value="stair">Stair</option></select>
+      <input class="t" id="nl" placeholder="label"></div>
+    <div class="row" style="margin-top:4px"><button class="p" id="add">Add</button><button class="p" id="addrel">Add next to selected</button></div>
+  </div>
+  <div id="tp-place" hidden>
+    <div class="row"><button id="mr">Mark as reference</button><button class="p" id="go">Place</button><button id="dup">Duplicate</button></div>
+  </div>
+  <div id="tp-edit" hidden>
+    <div class="row">W<input id="ew" type="number" step="0.01"> H<input id="eh" type="number" step="0.01"><button id="ap">Set size</button></div>
+    <div class="row" style="margin-top:4px"><button id="lk">Lock</button><button id="rzb">Edge drag: off</button><button id="del">Delete</button></div>
+    <div class="row" style="margin-top:4px"><span class="lbl">Move by</span>X<input id="mx" type="number" step="0.01" value="0"> Y<input id="my" type="number" step="0.01" value="0"><button class="p" id="mv">Move</button></div>
+  </div>
+  <div class="row dir" id="gaprow" hidden><span class="lbl">Gap</span>
+    <button data-d="px">+X</button><button data-d="nx">-X</button><button data-d="py">+Y</button><button data-d="ny">-Y</button>
+    <input id="gap" type="number" step="0.01" value="0"> m
+    <select id="al"><option value="s">Align start</option><option value="c">Align center</option><option value="e">Align end</option></select></div>
+  <div id="tabs"><button data-t="add">Add</button><button data-t="place">Place</button><button data-t="edit">Edit</button></div>
+</div>
+<script src="jszip.min.js"></script>
+<script>
+(function(){
+var $=function(i){return document.getElementById(i)};
+var cv=$('c'),ctx=cv.getContext('2d');
+var S={rects:[],next:1};var sel=null,ref=null,dir='px';
+var V={ox:60,oy:300,k:40};
+var hist=[];var COL={pillar:'#7a7a7a',wall:'#b08968',door:'#2f9e44',stair:'#7048e8'};
+var KEY='floorlayout.v2',OLD='floorlayout.v1';var DB={cur:0,projects:[]};
+
+function cur(){for(var i=0;i<DB.projects.length;i++)if(DB.projects[i].id===DB.cur)return DB.projects[i];return DB.projects[0]}
+function store(){try{localStorage.setItem(KEY,JSON.stringify(DB))}catch(e){}}
+function mk(name,data){var id=1;DB.projects.forEach(function(p){id=Math.max(id,p.id+1)});var p={id:id,name:name||('Floor '+id),data:data||{rects:[],next:1}};DB.projects.push(p);return p}
+function load(){
+  try{var t=localStorage.getItem(KEY);if(t){var o=JSON.parse(t);if(o&&o.projects&&o.projects.length)DB=o}}catch(e){}
+  if(!DB.projects.length){
+    var old=null;try{var u=localStorage.getItem(OLD);if(u){var q=JSON.parse(u);if(q&&q.rects)old=q}}catch(e){}
+    var p=mk(old?'Floor 1':'Floor 1',old);DB.cur=p.id}
+  S=cur().data;
+}
+function renderPj(){var sl=$('pj');sl.innerHTML='';DB.projects.forEach(function(p){var o=document.createElement('option');o.value=p.id;o.textContent=p.name;if(p.id===DB.cur)o.selected=true;sl.appendChild(o)})}
+function openPj(id){DB.cur=id;S=cur().data;sel=ref=null;hist=[];renderPj();store();fit();upd()}
+function snap(){hist.push(JSON.stringify(S));if(hist.length>60)hist.shift()}
+function save(){cur().data=S;store();draw();upd()}
+function msg(t){$('msg').textContent=t}
+function get(id){for(var i=0;i<S.rects.length;i++)if(S.rects[i].id===id)return S.rects[i];return null}
+function r2(v){return Math.round(v*1000)/1000}
+
+function resize(){var b=cv.parentNode.getBoundingClientRect(),d=window.devicePixelRatio||1;cv.width=b.width*d;cv.height=b.height*d;ctx.setTransform(d,0,0,d,0,0);draw()}
+function sx(x){return V.ox+x*V.k}
+function sy(y){return V.oy-y*V.k}
+function wx(px){return (px-V.ox)/V.k}
+function wy(py){return (V.oy-py)/V.k}
+
+var TH=0.06;
+function doorLeaves(r){
+  var ax=r.w>=r.h,L=ax?r.w:r.h,dk=r.dk||'single',hg=r.hg||'a',sw=r.sw||'b',o=[];
+  if(ax){var uy=sw==='a'?-1:1,py=uy>0?r.y+r.h:r.y;
+    if(dk==='double'){o.push({px:r.x,py:py,ux:0,uy:uy,vx:1,vy:0,R:L/2});o.push({px:r.x+r.w,py:py,ux:0,uy:uy,vx:-1,vy:0,R:L/2})}
+    else if(hg==='a')o.push({px:r.x,py:py,ux:0,uy:uy,vx:1,vy:0,R:L});
+    else o.push({px:r.x+r.w,py:py,ux:0,uy:uy,vx:-1,vy:0,R:L});
+  }else{var ux=sw==='a'?-1:1,qx=ux>0?r.x+r.w:r.x;
+    if(dk==='double'){o.push({px:qx,py:r.y,ux:ux,uy:0,vx:0,vy:1,R:L/2});o.push({px:qx,py:r.y+r.h,ux:ux,uy:0,vx:0,vy:-1,R:L/2})}
+    else if(hg==='a')o.push({px:qx,py:r.y,ux:ux,uy:0,vx:0,vy:1,R:L});
+    else o.push({px:qx,py:r.y+r.h,ux:ux,uy:0,vx:0,vy:-1,R:L});}
+  return o}
+function doorBox(r){var x0=r.x,y0=r.y,x1=r.x+r.w,y1=r.y+r.h;
+  doorLeaves(r).forEach(function(l){var ex=l.px+l.R*(l.ux+l.vx),ey=l.py+l.R*(l.uy+l.vy);
+    x0=Math.min(x0,l.px,ex);x1=Math.max(x1,l.px,ex);y0=Math.min(y0,l.py,ey);y1=Math.max(y1,l.py,ey)});
+  return [x0,y0,x1,y1]}
+function arcPts(l,n){var o=[];for(var i=0;i<=n;i++){var t=i/n*Math.PI/2,c=Math.cos(t),q=Math.sin(t);o.push([l.px+l.R*(c*l.ux+q*l.vx),l.py+l.R*(c*l.uy+q*l.vy)])}return o}
+function leafPts(l){return [[l.px,l.py],[l.px+l.R*l.ux,l.py+l.R*l.uy],[l.px+l.R*l.ux+TH*l.vx,l.py+l.R*l.uy+TH*l.vy],[l.px+TH*l.vx,l.py+TH*l.vy]]}
+function drawDoor(r,on){
+  var col=on?(r.id===sel?css('--acc'):css('--ref')):css('--fg');
+  ctx.fillStyle=css('--bg');ctx.fillRect(sx(r.x),sy(r.y+r.h),r.w*V.k,r.h*V.k);
+  ctx.lineWidth=on?3:1;ctx.strokeStyle=on?col:'#888';ctx.strokeRect(sx(r.x),sy(r.y+r.h),r.w*V.k,r.h*V.k);
+  doorLeaves(r).forEach(function(l){
+    ctx.fillStyle=col;ctx.beginPath();leafPts(l).forEach(function(q,i){i?ctx.lineTo(sx(q[0]),sy(q[1])):ctx.moveTo(sx(q[0]),sy(q[1]))});ctx.closePath();ctx.fill();
+    ctx.strokeStyle=col;ctx.lineWidth=on?2:1;ctx.beginPath();arcPts(l,20).forEach(function(q,i){i?ctx.lineTo(sx(q[0]),sy(q[1])):ctx.moveTo(sx(q[0]),sy(q[1]))});ctx.stroke()})}
+var HP=null;
+function hatch(){if(!HP){var c=document.createElement('canvas');c.width=c.height=8;var g=c.getContext('2d');g.strokeStyle='#b5524a';g.lineWidth=1;g.beginPath();g.moveTo(0,8);g.lineTo(8,0);g.moveTo(-1,1);g.lineTo(1,-1);g.moveTo(7,9);g.lineTo(9,7);g.stroke();HP=ctx.createPattern(c,'repeat')}return HP}
+function css(n){return getComputedStyle(document.documentElement).getPropertyValue(n).trim()}
+function draw(){
+  var w=cv.clientWidth,h=cv.clientHeight;ctx.clearRect(0,0,w,h);
+  var step=V.k>=60?1:V.k>=20?5:V.k>=8?10:50;
+  ctx.strokeStyle=css('--grid');ctx.lineWidth=1;ctx.beginPath();
+  var x0=Math.floor(wx(0)/step)*step,x1=wx(w),y0=Math.floor(wy(h)/step)*step,y1=wy(0);
+  for(var x=x0;x<=x1;x+=step){ctx.moveTo(sx(x),0);ctx.lineTo(sx(x),h)}
+  for(var y=y0;y<=y1;y+=step){ctx.moveTo(0,sy(y));ctx.lineTo(w,sy(y))}
+  ctx.stroke();
+  ctx.fillStyle=css('--fg');ctx.globalAlpha=.5;ctx.font='10px system-ui';
+  ctx.fillText('grid '+step+' m',6,12);ctx.globalAlpha=1;
+  S.rects.forEach(function(r){
+    var X=sx(r.x),Y=sy(r.y+r.h),W=r.w*V.k,H=r.h*V.k;
+    var on=(r.id===sel||r.id===ref);
+    if(r.type==='pillar'){ctx.fillStyle='#000';ctx.fillRect(X,Y,W,H)}
+    else if(r.type==='wall'){ctx.fillStyle='#fff';ctx.fillRect(X,Y,W,H);ctx.fillStyle=hatch();ctx.fillRect(X,Y,W,H)}
+    else if(r.type==='door'){drawDoor(r,on)}
+    else{ctx.fillStyle=COL[r.type]||'#888';ctx.globalAlpha=.75;ctx.fillRect(X,Y,W,H);ctx.globalAlpha=1}
+    if(on){ctx.lineWidth=3;ctx.strokeStyle=r.id===sel?css('--acc'):css('--ref');ctx.strokeRect(X,Y,W,H)}
+    else if(r.type!=='pillar'&&r.type!=='door'){ctx.lineWidth=r.type==='wall'?.6:1;ctx.strokeStyle=r.type==='wall'?'#000':css('--fg');ctx.strokeRect(X,Y,W,H)}
+    if(r.locked){ctx.fillStyle='#e03131';ctx.fillRect(X+W-7,Y,7,7)}
+    if(r.label&&W>34&&H>14){ctx.fillStyle=r.type==='wall'?'#000':'#fff';ctx.font='11px system-ui';ctx.fillText(r.label,X+3,Y+12)}
+  });
+  drawHandles();
+}
+function edgeAt(r,p){
+  var x0=sx(r.x),x1=sx(r.x+r.w),yt=sy(r.y+r.h),yb=sy(r.y);
+  function ds(px,py,ax,ay,bx,by){var dx=bx-ax,dy=by-ay,l=dx*dx+dy*dy,t=l?Math.max(0,Math.min(1,((px-ax)*dx+(py-ay)*dy)/l)):0;return Math.hypot(px-(ax+t*dx),py-(ay+t*dy))}
+  var c=[['l',ds(p.x,p.y,x0,yt,x0,yb)],['r',ds(p.x,p.y,x1,yt,x1,yb)],['t',ds(p.x,p.y,x0,yt,x1,yt)],['b',ds(p.x,p.y,x0,yb,x1,yb)]];
+  c.sort(function(a,b){return a[1]-b[1]});return c[0][1]<=24?c[0][0]:null}
+function drawHandles(){
+  var r=get(sel);if(!rz||!r||r.locked)return;
+  var x0=sx(r.x),x1=sx(r.x+r.w),yt=sy(r.y+r.h),yb=sy(r.y),mx=(x0+x1)/2,my=(yt+yb)/2;
+  ctx.fillStyle='#fff';ctx.strokeStyle=css('--acc');ctx.lineWidth=2;
+  [[x0,my],[x1,my],[mx,yt],[mx,yb]].forEach(function(q){ctx.fillRect(q[0]-6,q[1]-6,12,12);ctx.strokeRect(q[0]-6,q[1]-6,12,12)})}
+function doorOpts(){return {dk:$('dk').value,hg:$('dh').value,sw:$('ds').value}}
+function upd(){
+  var r=get(sel);
+  if(r&&r.type==='door'){$('dk').value=r.dk||'single';$('dh').value=r.hg||'a';$('ds').value=r.sw||'b'}
+  $('dh').disabled=($('dk').value==='double');
+  dvis();
+  $('info').textContent=r?((r.label||r.type)+' ('+r.x+','+r.y+')'+(r.locked?' LOCKED':'')):'none';
+  $('lk').textContent=r&&r.locked?'Unlock':'Lock';
+  if(r){$('ew').value=r.w;$('eh').value=r.h}
+}
+function hit(px,py){var x=wx(px),y=wy(py);for(var i=S.rects.length-1;i>=0;i--){var r=S.rects[i],qx=0,qy=0;if(r.type==='door'){var m=16/V.k;qx=Math.max(0,(m-r.w)/2);qy=Math.max(0,(m-r.h)/2)}if(x>=r.x-qx&&x<=r.x+r.w+qx&&y>=r.y-qy&&y<=r.y+r.h+qy)return r}return null}
+
+/* pointer handling */
+var P={},drag=null,pan=null,pinch=null,rsz=null,rz=false;
+function pos(e){var b=cv.getBoundingClientRect();return {x:e.clientX-b.left,y:e.clientY-b.top}}
+cv.addEventListener('pointerdown',function(e){
+  cv.setPointerCapture(e.pointerId);var p=pos(e);P[e.pointerId]=p;
+  var ids=Object.keys(P);
+  if(ids.length===2){drag=null;pan=null;rsz=null;var a=P[ids[0]],b=P[ids[1]];pinch={d:Math.hypot(a.x-b.x,a.y-b.y),k:V.k};return}
+  if(rz){var cs=get(sel);if(cs&&!cs.locked){var ed=edgeAt(cs,p);if(ed){snap();
+    rsz={id:cs.id,edge:ed,x0:cs.x,y0:cs.y,x1:cs.x+cs.w,y1:cs.y+cs.h,moved:false,
+      off:ed==='l'?wx(p.x)-cs.x:ed==='r'?wx(p.x)-(cs.x+cs.w):ed==='t'?wy(p.y)-(cs.y+cs.h):wy(p.y)-cs.y};draw();return}}}
+  var r=hit(p.x,p.y);
+  if(r&&(r.locked||rz)){sel=r.id;pan={x:p.x,y:p.y,ox:V.ox,oy:V.oy};upd()}
+  else if(r){sel=r.id;snap();drag={id:r.id,dx:wx(p.x)-r.x,dy:wy(p.y)-r.y,moved:false};upd()}
+  else{sel=null;pan={x:p.x,y:p.y,ox:V.ox,oy:V.oy};upd()}
+  draw();
+});
+cv.addEventListener('pointermove',function(e){
+  if(!P[e.pointerId])return;var p=pos(e);P[e.pointerId]=p;
+  var ids=Object.keys(P);
+  if(pinch&&ids.length===2){var a=P[ids[0]],b=P[ids[1]];var d=Math.hypot(a.x-b.x,a.y-b.y);
+    var mx=(a.x+b.x)/2,my=(a.y+b.y)/2,wx0=wx(mx),wy0=wy(my);
+    V.k=Math.max(2,Math.min(400,pinch.k*d/pinch.d));V.ox=mx-wx0*V.k;V.oy=my+wy0*V.k;draw();return}
+  if(rsz){var rr=get(rsz.id),tol=12/V.k,xs=[],ys=[];
+    S.rects.forEach(function(o){if(o.id!==rr.id){xs.push(o.x,o.x+o.w);ys.push(o.y,o.y+o.h)}});
+    var sn=function(v,L){var best=v,bd=tol;L.forEach(function(q){var d=Math.abs(v-q);if(d<bd){bd=d;best=q}});return best},v;
+    if(rsz.edge==='l'){v=Math.min(sn(wx(p.x)-rsz.off,xs),rsz.x1-0.01);rr.x=r2(v);rr.w=r2(rsz.x1-v)}
+    else if(rsz.edge==='r'){v=Math.max(sn(wx(p.x)-rsz.off,xs),rsz.x0+0.01);rr.w=r2(v-rsz.x0)}
+    else if(rsz.edge==='t'){v=Math.max(sn(wy(p.y)-rsz.off,ys),rsz.y0+0.01);rr.h=r2(v-rsz.y0)}
+    else{v=Math.min(sn(wy(p.y)-rsz.off,ys),rsz.y1-0.01);rr.y=r2(v);rr.h=r2(rsz.y1-v)}
+    rsz.moved=true;draw();upd();msg(rr.w+' x '+rr.h+' m');return}
+  if(drag){var r=get(drag.id);var nx=wx(p.x)-drag.dx,ny=wy(p.y)-drag.dy;
+    var t=12/V.k;
+    S.rects.forEach(function(o){if(o.id===r.id)return;
+      [[nx,o.x+o.w],[nx+r.w,o.x],[nx,o.x],[nx+r.w,o.x+o.w]].forEach(function(c){if(Math.abs(c[0]-c[1])<t){nx+=c[1]-c[0];t=0}});
+    });
+    t=12/V.k;
+    S.rects.forEach(function(o){if(o.id===r.id)return;
+      [[ny,o.y+o.h],[ny+r.h,o.y],[ny,o.y],[ny+r.h,o.y+o.h]].forEach(function(c){if(Math.abs(c[0]-c[1])<t){ny+=c[1]-c[0];t=0}});
+    });
+    r.x=r2(nx);r.y=r2(ny);drag.moved=true;draw();upd();return}
+  if(pan){V.ox=pan.ox+p.x-pan.x;V.oy=pan.oy+p.y-pan.y;draw()}
+});
+function up(e){delete P[e.pointerId];if(Object.keys(P).length<2)pinch=null;
+  if(rsz){if(!rsz.moved)hist.pop();save();rsz=null}
+  if(drag){if(!drag.moved)hist.pop();save()}drag=null;pan=null}
+cv.addEventListener('pointerup',up);cv.addEventListener('pointercancel',up);
+cv.addEventListener('wheel',function(e){e.preventDefault();var p=pos(e),a=wx(p.x),b=wy(p.y);
+  V.k=Math.max(2,Math.min(400,V.k*(e.deltaY<0?1.15:1/1.15)));V.ox=p.x-a*V.k;V.oy=p.y+b*V.k;draw()},{passive:false});
+
+/* actions */
+$('add').onclick=function(){
+  var w=parseFloat($('nw').value),h=parseFloat($('nh').value);
+  if(!(w>0&&h>0)){msg('Enter width and height above 0.');return}
+  snap();var x=r2(wx(cv.clientWidth/2)-w/2),y=r2(wy(cv.clientHeight/2)-h/2);
+  var r={id:S.next++,x:x,y:y,w:w,h:h,type:$('nt').value,label:$('nl').value};
+  if(r.type==='door'){var o=doorOpts();r.dk=o.dk;r.hg=o.hg;r.sw=o.sw}
+  S.rects.push(r);sel=r.id;$('nl').value='';save();msg('Added. Drag to place roughly, then use Gap for exact distance.')};
+$('ap').onclick=function(){var r=get(sel);if(!r)return;if(r.locked){msg('Locked. Unlock it first.');return}var w=parseFloat($('ew').value),h=parseFloat($('eh').value);
+  if(!(w>0&&h>0))return;snap();r.w=w;r.h=h;save()};
+$('del').onclick=function(){if(sel==null)return;var dr=get(sel);if(dr&&dr.locked){msg('Locked. Unlock it first.');return}snap();S.rects=S.rects.filter(function(r){return r.id!==sel});if(ref===sel)ref=null;sel=null;save()};
+$('mr').onclick=function(){if(sel==null)return;ref=sel;draw();msg('Reference set (orange). Select another shape to place.')};
+$('undo').onclick=function(){var t=hist.pop();if(t){S=JSON.parse(t);sel=null;save()}};
+document.querySelectorAll('.dir button[data-d]').forEach(function(b){
+  b.onclick=function(){dir=b.dataset.d;document.querySelectorAll('.dir button[data-d]').forEach(function(x){x.classList.toggle('on',x===b)})}});
+document.querySelector('[data-d="px"]').classList.add('on');
+$('go').onclick=function(){
+  var m=get(sel),r=get(ref);
+  if(!m||!r){msg('Select the shape to move and mark a reference first.');return}
+  if(m.id===r.id){msg('Pick a different shape than the reference.');return}
+  if(m.locked){msg('The shape to move is locked. Unlock it first.');return}
+  var d=parseFloat($('gap').value);if(isNaN(d))d=0;
+  snap();
+  if(dir==='px')m.x=r.x+r.w+d;
+  if(dir==='nx')m.x=r.x-d-m.w;
+  if(dir==='py')m.y=r.y+r.h+d;
+  if(dir==='ny')m.y=r.y-d-m.h;
+  m.x=r2(m.x);m.y=r2(m.y);save();msg('Placed: '+d+' m gap between facing edges.')};
+function rel(m,r,d,al){
+  var hx=(dir==='px'||dir==='nx');
+  if(dir==='px')m.x=r.x+r.w+d;
+  if(dir==='nx')m.x=r.x-d-m.w;
+  if(dir==='py')m.y=r.y+r.h+d;
+  if(dir==='ny')m.y=r.y-d-m.h;
+  if(hx){m.y=al==='e'?r.y+r.h-m.h:al==='c'?r.y+(r.h-m.h)/2:r.y}
+  else{m.x=al==='e'?r.x+r.w-m.w:al==='c'?r.x+(r.w-m.w)/2:r.x}
+  m.x=r2(m.x);m.y=r2(m.y)}
+function gapv(){var d=parseFloat($('gap').value);return isNaN(d)?0:d}
+$('lk').onclick=function(){var r=get(sel);if(!r){msg('Select a shape first.');return}snap();r.locked=!r.locked;save();msg(r.locked?'Locked. It cannot be dragged, resized, moved or deleted.':'Unlocked.')};
+$('lkall').onclick=function(){snap();S.rects.forEach(function(r){r.locked=true});save();msg('All shapes locked.')};
+$('ulall').onclick=function(){snap();S.rects.forEach(function(r){r.locked=false});save();msg('All shapes unlocked.')};
+$('dup').onclick=function(){var r=get(sel);if(!r){msg('Select a shape first.');return}
+  snap();var n={id:S.next++,x:r.x,y:r.y,w:r.w,h:r.h,type:r.type,label:r.label};if(r.dk)n.dk=r.dk;if(r.hg)n.hg=r.hg;if(r.sw)n.sw=r.sw;
+  rel(n,r,gapv(),'s');S.rects.push(n);sel=n.id;save();msg('Duplicated using the direction and gap set in the Gap row.')};
+$('addrel').onclick=function(){var r=get(sel);if(!r){msg('Select a shape first.');return}
+  var w=parseFloat($('nw').value),h=parseFloat($('nh').value);if(!(w>0&&h>0)){msg('Enter width and height in the New row.');return}
+  snap();var n={id:S.next++,x:0,y:0,w:w,h:h,type:$('nt').value,label:$('nl').value};
+  if(n.type==='door'){var o=doorOpts();n.dk=o.dk;n.hg=o.hg;n.sw=o.sw}
+  rel(n,r,gapv(),$('al').value);S.rects.push(n);sel=n.id;$('nl').value='';save();
+  msg('Added '+n.type+' '+gapv()+' m from the selected shape ('+dir.toUpperCase().replace('P','+').replace('N','-')+').')};
+function applyDoor(){var r=get(sel);
+  if(r&&r.type==='door'){if(r.locked){msg('Locked. Unlock it first.');upd();return}
+    var o=doorOpts();snap();r.dk=o.dk;r.hg=o.hg;r.sw=o.sw;save()}
+  else{$('dh').disabled=($('dk').value==='double')}}
+$('dk').onchange=applyDoor;$('dh').onchange=applyDoor;$('ds').onchange=applyDoor;
+$('mv').onclick=function(){var r=get(sel);if(!r){msg('Select a shape first.');return}
+  if(r.locked){msg('Locked. Unlock it first.');return}
+  var dx=parseFloat($('mx').value),dy=parseFloat($('my').value);if(isNaN(dx))dx=0;if(isNaN(dy))dy=0;
+  if(!dx&&!dy){msg('Enter an X or Y offset in metres (+X right, +Y up, minus for the other way).');return}
+  snap();r.x=r2(r.x+dx);r.y=r2(r.y+dy);save();msg('Moved '+dx+' m in X and '+dy+' m in Y.')};
+$('rzb').onclick=function(){rz=!rz;$('rzb').textContent='Edge drag: '+(rz?'on':'off');$('rzb').classList.toggle('p',rz);draw();
+  msg(rz?'Edge drag on: select a shape, then drag one of its edges. It snaps to other shapes. Turn it off to move shapes by dragging.':'Edge drag off.')};
+var tab=null;
+function dvis(){var r=get(sel);$('drow').hidden=!((tab==='add'&&$('nt').value==='door')||(tab==='edit'&&r&&r.type==='door'))}
+function setTab(t){tab=(tab===t)?null:t;
+  ['add','place','edit'].forEach(function(n){$('tp-'+n).hidden=(tab!==n)});
+  document.querySelectorAll('#tabs button').forEach(function(b){b.classList.toggle('p',b.dataset.t===tab)});
+  $('gaprow').hidden=!(tab==='add'||tab==='place');dvis()}
+document.querySelectorAll('#tabs button').forEach(function(b){b.onclick=function(){setTab(b.dataset.t)}});
+$('nt').onchange=dvis;
+$('mn').onclick=function(){$('menu').hidden=!$('menu').hidden};
+if(window.ResizeObserver){new ResizeObserver(function(){resize()}).observe($('cv'))}
+$('fit').onclick=fit;
+function fit(){
+  var w=cv.clientWidth,h=cv.clientHeight;
+  if(!S.rects.length){V.k=40;V.ox=60;V.oy=h-60;draw();return}
+  var a=1e9,b=1e9,c=-1e9,d=-1e9;
+  S.rects.forEach(function(r){var q=r.type==='door'?doorBox(r):[r.x,r.y,r.x+r.w,r.y+r.h];a=Math.min(a,q[0]);b=Math.min(b,q[1]);c=Math.max(c,q[2]);d=Math.max(d,q[3])});
+  var k=Math.min((w-40)/Math.max(c-a,.5),(h-40)/Math.max(d-b,.5));V.k=Math.max(2,Math.min(400,k));
+  V.ox=20-a*V.k;V.oy=h-20+b*V.k;draw()}
+
+/* backup/restore */
+function saveFile(name,data){
+  try{var u=URL.createObjectURL(data),a=document.createElement('a');a.href=u;a.download=name;document.body.appendChild(a);a.click();
+    setTimeout(function(){URL.revokeObjectURL(u);a.remove()},2000);msg('Saved '+name+' (see your Downloads folder).')}
+  catch(e){msg('Save failed: '+e.message)}
+  return Promise.resolve();
+}
+$('bk').onclick=function(){cur().data=S;saveFile('floors-backup.json',new Blob([JSON.stringify(DB)],{type:'application/json'}))};
+$('rs').onclick=function(){$('fi').click()};
+$('fi').onchange=function(){var f=$('fi').files[0];if(!f)return;var rd=new FileReader();
+  rd.onload=function(){try{var o=JSON.parse(rd.result);
+    if(o.projects&&o.projects.length){o.projects.forEach(function(p){var n=mk(p.name,p.data);DB.cur=n.id})}
+    else if(o.rects){var n2=mk('Restored',o);DB.cur=n2.id}else throw 0;
+    openPj(DB.cur);msg('Restored as new floor(s). Delete the ones you do not need.')}catch(e){msg('Not a valid backup file.')}};
+  rd.readAsText(f);$('fi').value=''};
+$('pj').onchange=function(){openPj(parseInt($('pj').value,10))};
+$('pnew').onclick=function(){cur().data=S;var p=mk($('pn').value.trim()||null);$('pn').value='';openPj(p.id);msg('New floor created: '+p.name)};
+$('pren').onclick=function(){var n=$('pn').value.trim();if(!n){msg('Type the new name in the box first.');return}cur().name=n;$('pn').value='';renderPj();store()};
+$('pdel').onclick=function(){
+  if(DB.projects.length<2){msg('You need at least one floor.');return}
+  if($('pn').value.trim().toLowerCase()!==String(cur().name).toLowerCase()){msg('To delete "'+cur().name+'", type its exact name in the name box, then press Delete.');return}
+  var id=DB.cur;DB.projects=DB.projects.filter(function(p){return p.id!==id});$('pn').value='';openPj(DB.projects[0].id);msg('Floor deleted.')};
+
+/* vsdx export */
+var IN=39.37007874015748;
+function esc(s){return String(s).replace(/&/g,'&amp;').replace(/</g,'&lt;').replace(/>/g,'&gt;').replace(/"/g,'&quot;').replace(/'/g,'&apos;')}
+function cell(n,v,f){return '<Cell N="'+n+'" V="'+v+'"'+(f?' F="'+f+'"':'')+'/>'}
+var DOCXML="<?xml version='1.0' encoding='utf-8' ?>\n<VisioDocument xmlns='http://schemas.microsoft.com/office/visio/2012/main' xmlns:r='http://schemas.openxmlformats.org/officeDocument/2006/relationships' xml:space='preserve'><DocumentSettings TopPage='0' DefaultTextStyle='3' DefaultLineStyle='3' DefaultFillStyle='3' DefaultGuideStyle='4'><GlueSettings>9<\/GlueSettings><SnapSettings>65847<\/SnapSettings><SnapExtensions>34<\/SnapExtensions><SnapAngles/><DynamicGridEnabled>1<\/DynamicGridEnabled><ProtectStyles>0<\/ProtectStyles><ProtectShapes>0<\/ProtectShapes><ProtectMasters>0<\/ProtectMasters><ProtectBkgnds>0<\/ProtectBkgnds><\/DocumentSettings><Colors><ColorEntry IX='24' RGB='#7F7F7F'/><ColorEntry IX='25' RGB='#FFFFFF'/><\/Colors><FaceNames><FaceName NameU='Calibri' UnicodeRanges='-469750017 -1073732485 9 0' CharSets='536871423 0' Panose='2 15 5 2 2 2 4 3 2 4' Flags='325'/><\/FaceNames><StyleSheets><StyleSheet ID='0' NameU='No Style' IsCustomNameU='1' Name='No Style' IsCustomName='1'><Cell N='EnableLineProps' V='1'/><Cell N='EnableFillProps' V='1'/><Cell N='EnableTextProps' V='1'/><Cell N='HideForApply' V='0'/><Cell N='LineWeight' V='0.01041666666666667'/><Cell N='LineColor' V='0'/><Cell N='LinePattern' V='1'/><Cell N='Rounding' V='0'/><Cell N='EndArrowSize' V='2'/><Cell N='BeginArrow' V='0'/><Cell N='EndArrow' V='0'/><Cell N='LineCap' V='0'/><Cell N='BeginArrowSize' V='2'/><Cell N='LineColorTrans' V='0'/><Cell N='CompoundType' V='0'/><Cell N='FillForegnd' V='1'/><Cell N='FillBkgnd' V='0'/><Cell N='FillPattern' V='1'/><Cell N='ShdwForegnd' V='0'/><Cell N='ShdwPattern' V='0'/><Cell N='FillForegndTrans' V='0'/><Cell N='FillBkgndTrans' V='0'/><Cell N='ShdwForegndTrans' V='0'/><Cell N='ShapeShdwType' V='0'/><Cell N='ShapeShdwOffsetX' V='0'/><Cell N='ShapeShdwOffsetY' V='0'/><Cell N='ShapeShdwObliqueAngle' V='0'/><Cell N='ShapeShdwScaleFactor' V='1'/><Cell N='ShapeShdwBlur' V='0'/><Cell N='ShapeShdwShow' V='0'/><Cell N='LeftMargin' V='0'/><Cell N='RightMargin' V='0'/><Cell N='TopMargin' V='0'/><Cell N='BottomMargin' V='0'/><Cell N='VerticalAlign' V='1'/><Cell N='TextBkgnd' V='0'/><Cell N='DefaultTabStop' V='0.5905511811023622'/><Cell N='TextDirection' V='0'/><Cell N='TextBkgndTrans' V='0'/><Cell N='LockWidth' V='0'/><Cell N='LockHeight' V='0'/><Cell N='LockMoveX' V='0'/><Cell N='LockMoveY' V='0'/><Cell N='LockAspect' V='0'/><Cell N='LockDelete' V='0'/><Cell N='LockBegin' V='0'/><Cell N='LockEnd' V='0'/><Cell N='LockRotate' V='0'/><Cell N='LockCrop' V='0'/><Cell N='LockVtxEdit' V='0'/><Cell N='LockTextEdit' V='0'/><Cell N='LockFormat' V='0'/><Cell N='LockGroup' V='0'/><Cell N='LockCalcWH' V='0'/><Cell N='LockSelect' V='0'/><Cell N='LockCustProp' V='0'/><Cell N='LockFromGroupFormat' V='0'/><Cell N='LockThemeColors' V='0'/><Cell N='LockThemeEffects' V='0'/><Cell N='LockThemeConnectors' V='0'/><Cell N='LockThemeFonts' V='0'/><Cell N='LockThemeIndex' V='0'/><Cell N='LockReplace' V='0'/><Cell N='LockVariation' V='0'/><Cell N='NoObjHandles' V='0'/><Cell N='NonPrinting' V='0'/><Cell N='NoCtlHandles' V='0'/><Cell N='NoAlignBox' V='0'/><Cell N='UpdateAlignBox' V='0'/><Cell N='HideText' V='0'/><Cell N='DynFeedback' V='0'/><Cell N='GlueType' V='0'/><Cell N='WalkPreference' V='0'/><Cell N='BegTrigger' V='0' F='No Formula'/><Cell N='EndTrigger' V='0' F='No Formula'/><Cell N='ObjType' V='0'/><Cell N='Comment' V=''/><Cell N='IsDropSource' V='0'/><Cell N='NoLiveDynamics' V='0'/><Cell N='LocalizeMerge' V='0'/><Cell N='NoProofing' V='0'/><Cell N='Calendar' V='0'/><Cell N='LangID' V='en-GB'/><Cell N='ShapeKeywords' V=''/><Cell N='DropOnPageScale' V='1'/><Cell N='TheData' V='0' F='No Formula'/><Cell N='TheText' V='0' F='No Formula'/><Cell N='EventDblClick' V='0' F='No Formula'/><Cell N='EventXFMod' V='0' F='No Formula'/><Cell N='EventDrop' V='0' F='No Formula'/><Cell N='EventMultiDrop' V='0' F='No Formula'/><Cell N='HelpTopic' V=''/><Cell N='Copyright' V=''/><Cell N='LayerMember' V=''/><Cell N='XRulerDensity' V='32'/><Cell N='YRulerDensity' V='32'/><Cell N='XRulerOrigin' V='0'/><Cell N='YRulerOrigin' V='0'/><Cell N='XGridDensity' V='8'/><Cell N='YGridDensity' V='8'/><Cell N='XGridSpacing' V='0'/><Cell N='YGridSpacing' V='0'/><Cell N='XGridOrigin' V='0'/><Cell N='YGridOrigin' V='0'/><Cell N='Gamma' V='1'/><Cell N='Contrast' V='0.5'/><Cell N='Brightness' V='0.5'/><Cell N='Sharpen' V='0'/><Cell N='Blur' V='0'/><Cell N='Denoise' V='0'/><Cell N='Transparency' V='0'/><Cell N='SelectMode' V='1'/><Cell N='DisplayMode' V='2'/><Cell N='IsDropTarget' V='0'/><Cell N='IsSnapTarget' V='1'/><Cell N='IsTextEditTarget' V='1'/><Cell N='DontMoveChildren' V='0'/><Cell N='ShapePermeableX' V='0'/><Cell N='ShapePermeableY' V='0'/><Cell N='ShapePermeablePlace' V='0'/><Cell N='Relationships' V='0'/><Cell N='ShapeFixedCode' V='0'/><Cell N='ShapePlowCode' V='0'/><Cell N='ShapeRouteStyle' V='0'/><Cell N='ShapePlaceStyle' V='0'/><Cell N='ConFixedCode' V='0'/><Cell N='ConLineJumpCode' V='0'/><Cell N='ConLineJumpStyle' V='0'/><Cell N='ConLineJumpDirX' V='0'/><Cell N='ConLineJumpDirY' V='0'/><Cell N='ShapePlaceFlip' V='0'/><Cell N='ConLineRouteExt' V='0'/><Cell N='ShapeSplit' V='0'/><Cell N='ShapeSplittable' V='0'/><Cell N='DisplayLevel' V='0'/><Cell N='ResizePage' V='0'/><Cell N='EnableGrid' V='0'/><Cell N='DynamicsOff' V='0'/><Cell N='CtrlAsInput' V='0'/><Cell N='AvoidPageBreaks' V='0'/><Cell N='PlaceStyle' V='0'/><Cell N='RouteStyle' V='0'/><Cell N='PlaceDepth' V='0'/><Cell N='PlowCode' V='0'/><Cell N='LineJumpCode' V='1'/><Cell N='LineJumpStyle' V='0'/><Cell N='PageLineJumpDirX' V='0'/><Cell N='PageLineJumpDirY' V='0'/><Cell N='LineToNodeX' V='0.09842519685039369'/><Cell N='LineToNodeY' V='0.09842519685039369'/><Cell N='BlockSizeX' V='0.1968503937007874'/><Cell N='BlockSizeY' V='0.1968503937007874'/><Cell N='AvenueSizeX' V='0.2952755905511811'/><Cell N='AvenueSizeY' V='0.2952755905511811'/><Cell N='LineToLineX' V='0.09842519685039369'/><Cell N='LineToLineY' V='0.09842519685039369'/><Cell N='LineJumpFactorX' V='0.66666666666667'/><Cell N='LineJumpFactorY' V='0.66666666666667'/><Cell N='LineAdjustFrom' V='0'/><Cell N='LineAdjustTo' V='0'/><Cell N='PlaceFlip' V='0'/><Cell N='LineRouteExt' V='0'/><Cell N='PageShapeSplit' V='0'/><Cell N='PageLeftMargin' V='0.25'/><Cell N='PageRightMargin' V='0.25'/><Cell N='PageTopMargin' V='0.25'/><Cell N='PageBottomMargin' V='0.25'/><Cell N='ScaleX' V='1'/><Cell N='ScaleY' V='1'/><Cell N='PagesX' V='1'/><Cell N='PagesY' V='1'/><Cell N='CenterX' V='0'/><Cell N='CenterY' V='0'/><Cell N='OnPage' V='0'/><Cell N='PrintGrid' V='0'/><Cell N='PrintPageOrientation' V='1'/><Cell N='PaperKind' V='9'/><Cell N='PaperSource' V='7'/><Cell N='QuickStyleLineColor' V='100'/><Cell N='QuickStyleFillColor' V='100'/><Cell N='QuickStyleShadowColor' V='100'/><Cell N='QuickStyleFontColor' V='100'/><Cell N='QuickStyleLineMatrix' V='100'/><Cell N='QuickStyleFillMatrix' V='100'/><Cell N='QuickStyleEffectsMatrix' V='100'/><Cell N='QuickStyleFontMatrix' V='100'/><Cell N='QuickStyleType' V='0'/><Cell N='QuickStyleVariation' V='0'/><Cell N='LineGradientDir' V='0'/><Cell N='LineGradientAngle' V='1.5707963267949'/><Cell N='FillGradientDir' V='0'/><Cell N='FillGradientAngle' V='1.5707963267949'/><Cell N='LineGradientEnabled' V='0'/><Cell N='FillGradientEnabled' V='0'/><Cell N='RotateGradientWithShape' V='1'/><Cell N='UseGroupGradient' V='0'/><Cell N='BevelTopType' V='0'/><Cell N='BevelTopWidth' V='0'/><Cell N='BevelTopHeight' V='0'/><Cell N='BevelBottomType' V='0'/><Cell N='BevelBottomWidth' V='0'/><Cell N='BevelBottomHeight' V='0'/><Cell N='BevelDepthColor' V='1'/><Cell N='BevelDepthSize' V='0'/><Cell N='BevelContourColor' V='0'/><Cell N='BevelContourSize' V='0'/><Cell N='BevelMaterialType' V='0'/><Cell N='BevelLightingType' V='0'/><Cell N='BevelLightingAngle' V='0'/><Cell N='RotationXAngle' V='0'/><Cell N='RotationYAngle' V='0'/><Cell N='RotationZAngle' V='0'/><Cell N='RotationType' V='0'/><Cell N='Perspective' V='0'/><Cell N='DistanceFromGround' V='0'/><Cell N='KeepTextFlat' V='0'/><Cell N='ReflectionTrans' V='0'/><Cell N='ReflectionSize' V='0'/><Cell N='ReflectionDist' V='0'/><Cell N='ReflectionBlur' V='0'/><Cell N='GlowColor' V='1'/><Cell N='GlowColorTrans' V='0'/><Cell N='GlowSize' V='0'/><Cell N='SoftEdgesSize' V='0'/><Cell N='SketchSeed' V='0'/><Cell N='SketchEnabled' V='0'/><Cell N='SketchAmount' V='5'/><Cell N='SketchLineWeight' V='0.04166666666666666' U='PT'/><Cell N='SketchLineChange' V='0.14'/><Cell N='SketchFillChange' V='0.1'/><Cell N='ColorSchemeIndex' V='0'/><Cell N='EffectSchemeIndex' V='0'/><Cell N='ConnectorSchemeIndex' V='0'/><Cell N='FontSchemeIndex' V='0'/><Cell N='ThemeIndex' V='0'/><Cell N='VariationColorIndex' V='0'/><Cell N='VariationStyleIndex' V='0'/><Cell N='EmbellishmentIndex' V='0'/><Cell N='ReplaceLockShapeData' V='0'/><Cell N='ReplaceLockText' V='0'/><Cell N='ReplaceLockFormat' V='0'/><Cell N='ReplaceCopyCells' V='0' U='BOOL' F='No Formula'/><Cell N='PageWidth' V='0' F='No Formula'/><Cell N='PageHeight' V='0' F='No Formula'/><Cell N='ShdwOffsetX' V='0' F='No Formula'/><Cell N='ShdwOffsetY' V='0' F='No Formula'/><Cell N='PageScale' V='0' U='MM' F='No Formula'/><Cell N='DrawingScale' V='0' U='MM' F='No Formula'/><Cell N='DrawingSizeType' V='0' F='No Formula'/><Cell N='DrawingScaleType' V='0' F='No Formula'/><Cell N='InhibitSnap' V='0' F='No Formula'/><Cell N='PageLockReplace' V='0' U='BOOL' F='No Formula'/><Cell N='PageLockDuplicate' V='0' U='BOOL' F='No Formula'/><Cell N='UIVisibility' V='0' F='No Formula'/><Cell N='ShdwType' V='0' F='No Formula'/><Cell N='ShdwObliqueAngle' V='0' F='No Formula'/><Cell N='ShdwScaleFactor' V='0' F='No Formula'/><Cell N='DrawingResizeType' V='0' F='No Formula'/><Section N='Character'><Row IX='0'><Cell N='Font' V='Calibri'/><Cell N='Color' V='0'/><Cell N='Style' V='0'/><Cell N='Case' V='0'/><Cell N='Pos' V='0'/><Cell N='FontScale' V='1'/><Cell N='Size' V='0.1666666666666667'/><Cell N='DblUnderline' V='0'/><Cell N='Overline' V='0'/><Cell N='Strikethru' V='0'/><Cell N='DoubleStrikethrough' V='0'/><Cell N='Letterspace' V='0'/><Cell N='ColorTrans' V='0'/><Cell N='AsianFont' V='0'/><Cell N='ComplexScriptFont' V='0'/><Cell N='ComplexScriptSize' V='-1'/><Cell N='LangID' V='en-GB'/><\/Row><\/Section><Section N='Paragraph'><Row IX='0'><Cell N='IndFirst' V='0'/><Cell N='IndLeft' V='0'/><Cell N='IndRight' V='0'/><Cell N='SpLine' V='-1.2'/><Cell N='SpBefore' V='0'/><Cell N='SpAfter' V='0'/><Cell N='HorzAlign' V='1'/><Cell N='Bullet' V='0'/><Cell N='BulletStr' V=''/><Cell N='BulletFont' V='0'/><Cell N='BulletFontSize' V='-1'/><Cell N='TextPosAfterBullet' V='0'/><Cell N='Flags' V='0'/><\/Row><\/Section><Section N='Tabs'><Row IX='0'/><\/Section><Section N='LineGradient'><Row IX='0'><Cell N='GradientStopColor' V='1'/><Cell N='GradientStopColorTrans' V='0'/><Cell N='GradientStopPosition' V='0'/><\/Row><\/Section><Section N='FillGradient'><Row IX='0'><Cell N='GradientStopColor' V='1'/><Cell N='GradientStopColorTrans' V='0'/><Cell N='GradientStopPosition' V='0'/><\/Row><\/Section><\/StyleSheet><StyleSheet ID='1' NameU='Text Only' IsCustomNameU='1' Name='Text Only' IsCustomName='1' LineStyle='3' FillStyle='3' TextStyle='3'><Cell N='EnableLineProps' V='1'/><Cell N='EnableFillProps' V='1'/><Cell N='EnableTextProps' V='1'/><Cell N='HideForApply' V='0'/><Cell N='LineWeight' V='Themed' F='Inh'/><Cell N='LineColor' V='Themed' F='Inh'/><Cell N='LinePattern' V='Themed' F='Inh'/><Cell N='Rounding' V='Themed' F='Inh'/><Cell N='EndArrowSize' V='2' F='Inh'/><Cell N='BeginArrow' V='0' F='Inh'/><Cell N='EndArrow' V='0' F='Inh'/><Cell N='LineCap' V='Themed' F='Inh'/><Cell N='BeginArrowSize' V='2' F='Inh'/><Cell N='LineColorTrans' V='Themed' F='Inh'/><Cell N='CompoundType' V='Themed' F='Inh'/><Cell N='FillForegnd' V='Themed' F='Inh'/><Cell N='FillBkgnd' V='Themed' F='Inh'/><Cell N='FillPattern' V='Themed' F='Inh'/><Cell N='ShdwForegnd' V='Themed' F='Inh'/><Cell N='ShdwPattern' V='Themed' F='Inh'/><Cell N='FillForegndTrans' V='Themed' F='Inh'/><Cell N='FillBkgndTrans' V='Themed' F='Inh'/><Cell N='ShdwForegndTrans' V='Themed' F='Inh'/><Cell N='ShapeShdwType' V='Themed' F='Inh'/><Cell N='ShapeShdwOffsetX' V='Themed' F='Inh'/><Cell N='ShapeShdwOffsetY' V='Themed' F='Inh'/><Cell N='ShapeShdwObliqueAngle' V='Themed' F='Inh'/><Cell N='ShapeShdwScaleFactor' V='Themed' F='Inh'/><Cell N='ShapeShdwBlur' V='Themed' F='Inh'/><Cell N='ShapeShdwShow' V='0' F='Inh'/><Cell N='LeftMargin' V='0'/><Cell N='RightMargin' V='0'/><Cell N='TopMargin' V='0'/><Cell N='BottomMargin' V='0'/><Cell N='VerticalAlign' V='0'/><Cell N='TextBkgnd' V='0'/><Cell N='DefaultTabStop' V='0.5905511811023622' F='Inh'/><Cell N='TextDirection' V='0' F='Inh'/><Cell N='TextBkgndTrans' V='0' F='Inh'/><Cell N='LineGradientDir' V='Themed' F='Inh'/><Cell N='LineGradientAngle' V='Themed' F='Inh'/><Cell N='FillGradientDir' V='Themed' F='Inh'/><Cell N='FillGradientAngle' V='Themed' F='Inh'/><Cell N='LineGradientEnabled' V='Themed' F='Inh'/><Cell N='FillGradientEnabled' V='Themed' F='Inh'/><Cell N='RotateGradientWithShape' V='Themed' F='Inh'/><Cell N='UseGroupGradient' V='Themed' F='Inh'/><Section N='Paragraph'><Row IX='0'><Cell N='IndFirst' V='0' F='Inh'/><Cell N='IndLeft' V='0' F='Inh'/><Cell N='IndRight' V='0' F='Inh'/><Cell N='SpLine' V='-1.2' F='Inh'/><Cell N='SpBefore' V='0' F='Inh'/><Cell N='SpAfter' V='0' F='Inh'/><Cell N='HorzAlign' V='0'/><Cell N='Bullet' V='0' F='Inh'/><Cell N='BulletStr' V='' F='Inh'/><Cell N='BulletFont' V='0' F='Inh'/><Cell N='BulletFontSize' V='-1' F='Inh'/><Cell N='TextPosAfterBullet' V='0' F='Inh'/><Cell N='Flags' V='0' F='Inh'/><\/Row><\/Section><\/StyleSheet><StyleSheet ID='2' NameU='None' IsCustomNameU='1' Name='None' IsCustomName='1' LineStyle='3' FillStyle='3' TextStyle='3'><Cell N='EnableLineProps' V='1'/><Cell N='EnableFillProps' V='1'/><Cell N='EnableTextProps' V='1'/><Cell N='HideForApply' V='0'/><Cell N='LineWeight' V='Themed' F='Inh'/><Cell N='LineColor' V='Themed' F='Inh'/><Cell N='LinePattern' V='0'/><Cell N='Rounding' V='Themed' F='Inh'/><Cell N='EndArrowSize' V='2' F='Inh'/><Cell N='BeginArrow' V='0' F='Inh'/><Cell N='EndArrow' V='0' F='Inh'/><Cell N='LineCap' V='Themed' F='Inh'/><Cell N='BeginArrowSize' V='2' F='Inh'/><Cell N='LineColorTrans' V='Themed' F='Inh'/><Cell N='CompoundType' V='Themed' F='Inh'/><Cell N='FillForegnd' V='Themed' F='Inh'/><Cell N='FillBkgnd' V='Themed' F='Inh'/><Cell N='FillPattern' V='0'/><Cell N='ShdwForegnd' V='Themed' F='Inh'/><Cell N='ShdwPattern' V='Themed' F='Inh'/><Cell N='FillForegndTrans' V='Themed' F='Inh'/><Cell N='FillBkgndTrans' V='Themed' F='Inh'/><Cell N='ShdwForegndTrans' V='Themed' F='Inh'/><Cell N='ShapeShdwType' V='Themed' F='Inh'/><Cell N='ShapeShdwOffsetX' V='Themed' F='Inh'/><Cell N='ShapeShdwOffsetY' V='Themed' F='Inh'/><Cell N='ShapeShdwObliqueAngle' V='Themed' F='Inh'/><Cell N='ShapeShdwScaleFactor' V='Themed' F='Inh'/><Cell N='ShapeShdwBlur' V='Themed' F='Inh'/><Cell N='ShapeShdwShow' V='0' F='Inh'/><Cell N='LineGradientDir' V='Themed' F='Inh'/><Cell N='LineGradientAngle' V='Themed' F='Inh'/><Cell N='FillGradientDir' V='Themed' F='Inh'/><Cell N='FillGradientAngle' V='Themed' F='Inh'/><Cell N='LineGradientEnabled' V='0'/><Cell N='FillGradientEnabled' V='0'/><Cell N='RotateGradientWithShape' V='Themed' F='Inh'/><Cell N='UseGroupGradient' V='Themed' F='Inh'/><Cell N='QuickStyleLineColor' V='100' F='Inh'/><Cell N='QuickStyleFillColor' V='100' F='Inh'/><Cell N='QuickStyleShadowColor' V='100' F='Inh'/><Cell N='QuickStyleFontColor' V='100' F='Inh'/><Cell N='QuickStyleLineMatrix' V='100' F='Inh'/><Cell N='QuickStyleFillMatrix' V='100' F='Inh'/><Cell N='QuickStyleEffectsMatrix' V='0' F='GUARD(0)'/><Cell N='QuickStyleFontMatrix' V='100' F='Inh'/><Cell N='QuickStyleType' V='0' F='Inh'/><Cell N='QuickStyleVariation' V='2'/><\/StyleSheet><StyleSheet ID='3' NameU='Normal' IsCustomNameU='1' Name='Normal' IsCustomName='1' LineStyle='6' FillStyle='6' TextStyle='6'><Cell N='EnableLineProps' V='1'/><Cell N='EnableFillProps' V='1'/><Cell N='EnableTextProps' V='1'/><Cell N='HideForApply' V='0'/><Cell N='LeftMargin' V='0.05555555555555555' U='PT'/><Cell N='RightMargin' V='0.05555555555555555' U='PT'/><Cell N='TopMargin' V='0.05555555555555555' U='PT'/><Cell N='BottomMargin' V='0.05555555555555555' U='PT'/><Cell N='VerticalAlign' V='1' F='Inh'/><Cell N='TextBkgnd' V='0' F='Inh'/><Cell N='DefaultTabStop' V='0.5905511811023622' F='Inh'/><Cell N='TextDirection' V='0' F='Inh'/><Cell N='TextBkgndTrans' V='0' F='Inh'/><\/StyleSheet><StyleSheet ID='4' NameU='Guide' IsCustomNameU='1' Name='Guide' IsCustomName='1' LineStyle='3' FillStyle='3' TextStyle='3'><Cell N='EnableLineProps' V='1'/><Cell N='EnableFillProps' V='1'/><Cell N='EnableTextProps' V='1'/><Cell N='HideForApply' V='0'/><Cell N='LineWeight' V='0' U='PT'/><Cell N='LineColor' V='#7f7f7f'/><Cell N='LinePattern' V='23'/><Cell N='Rounding' V='Themed' F='Inh'/><Cell N='EndArrowSize' V='2' F='Inh'/><Cell N='BeginArrow' V='0' F='Inh'/><Cell N='EndArrow' V='0' F='Inh'/><Cell N='LineCap' V='Themed' F='Inh'/><Cell N='BeginArrowSize' V='2' F='Inh'/><Cell N='LineColorTrans' V='Themed' F='Inh'/><Cell N='CompoundType' V='Themed' F='Inh'/><Cell N='FillForegnd' V='Themed' F='Inh'/><Cell N='FillBkgnd' V='Themed' F='Inh'/><Cell N='FillPattern' V='0'/><Cell N='ShdwForegnd' V='Themed' F='Inh'/><Cell N='ShdwPattern' V='Themed' F='Inh'/><Cell N='FillForegndTrans' V='Themed' F='Inh'/><Cell N='FillBkgndTrans' V='Themed' F='Inh'/><Cell N='ShdwForegndTrans' V='Themed' F='Inh'/><Cell N='ShapeShdwType' V='Themed' F='Inh'/><Cell N='ShapeShdwOffsetX' V='Themed' F='Inh'/><Cell N='ShapeShdwOffsetY' V='Themed' F='Inh'/><Cell N='ShapeShdwObliqueAngle' V='Themed' F='Inh'/><Cell N='ShapeShdwScaleFactor' V='Themed' F='Inh'/><Cell N='ShapeShdwBlur' V='Themed' F='Inh'/><Cell N='ShapeShdwShow' V='0' F='Inh'/><Cell N='LineGradientDir' V='Themed' F='Inh'/><Cell N='LineGradientAngle' V='Themed' F='Inh'/><Cell N='FillGradientDir' V='Themed' F='Inh'/><Cell N='FillGradientAngle' V='Themed' F='Inh'/><Cell N='LineGradientEnabled' V='0'/><Cell N='FillGradientEnabled' V='0'/><Cell N='RotateGradientWithShape' V='Themed' F='Inh'/><Cell N='UseGroupGradient' V='Themed' F='Inh'/><Cell N='LeftMargin' V='0.05555555555555555' U='PT' F='Inh'/><Cell N='RightMargin' V='0.05555555555555555' U='PT' F='Inh'/><Cell N='TopMargin' V='0'/><Cell N='BottomMargin' V='0'/><Cell N='VerticalAlign' V='2'/><Cell N='TextBkgnd' V='0' F='Inh'/><Cell N='DefaultTabStop' V='0.5905511811023622' F='Inh'/><Cell N='TextDirection' V='0' F='Inh'/><Cell N='TextBkgndTrans' V='0' F='Inh'/><Cell N='NoObjHandles' V='0' F='Inh'/><Cell N='NonPrinting' V='1'/><Cell N='NoCtlHandles' V='0' F='Inh'/><Cell N='NoAlignBox' V='0' F='Inh'/><Cell N='UpdateAlignBox' V='0' F='Inh'/><Cell N='HideText' V='0' F='Inh'/><Cell N='DynFeedback' V='0' F='Inh'/><Cell N='GlueType' V='0' F='Inh'/><Cell N='WalkPreference' V='0' F='Inh'/><Cell N='BegTrigger' V='0' F='No Formula'/><Cell N='EndTrigger' V='0' F='No Formula'/><Cell N='ObjType' V='0' F='Inh'/><Cell N='Comment' V='' F='Inh'/><Cell N='IsDropSource' V='0' F='Inh'/><Cell N='NoLiveDynamics' V='0' F='Inh'/><Cell N='LocalizeMerge' V='0' F='Inh'/><Cell N='NoProofing' V='0' F='Inh'/><Cell N='Calendar' V='0' F='Inh'/><Cell N='LangID' V='en-GB' F='Inh'/><Cell N='ShapeKeywords' V='' F='Inh'/><Cell N='DropOnPageScale' V='1' F='Inh'/><Cell N='ShapePermeableX' V='1'/><Cell N='ShapePermeableY' V='1'/><Cell N='ShapePermeablePlace' V='1'/><Cell N='Relationships' V='0' F='Inh'/><Cell N='ShapeFixedCode' V='0' F='Inh'/><Cell N='ShapePlowCode' V='0' F='Inh'/><Cell N='ShapeRouteStyle' V='0' F='Inh'/><Cell N='ShapePlaceStyle' V='0' F='Inh'/><Cell N='ConFixedCode' V='0' F='Inh'/><Cell N='ConLineJumpCode' V='0' F='Inh'/><Cell N='ConLineJumpStyle' V='0' F='Inh'/><Cell N='ConLineJumpDirX' V='0' F='Inh'/><Cell N='ConLineJumpDirY' V='0' F='Inh'/><Cell N='ShapePlaceFlip' V='0' F='Inh'/><Cell N='ConLineRouteExt' V='0' F='Inh'/><Cell N='ShapeSplit' V='0' F='Inh'/><Cell N='ShapeSplittable' V='0' F='Inh'/><Cell N='DisplayLevel' V='0' F='Inh'/><Section N='Character'><Row IX='0'><Cell N='Font' V='Themed' F='Inh'/><Cell N='Color' V='4'/><Cell N='Style' V='Themed' F='Inh'/><Cell N='Case' V='0' F='Inh'/><Cell N='Pos' V='0' F='Inh'/><Cell N='FontScale' V='1' F='Inh'/><Cell N='Size' V='0.125'/><Cell N='DblUnderline' V='0' F='Inh'/><Cell N='Overline' V='0' F='Inh'/><Cell N='Strikethru' V='0' F='Inh'/><Cell N='DoubleStrikethrough' V='0' F='Inh'/><Cell N='Letterspace' V='0' F='Inh'/><Cell N='ColorTrans' V='0' F='Inh'/><Cell N='AsianFont' V='Themed' F='Inh'/><Cell N='ComplexScriptFont' V='Themed' F='Inh'/><Cell N='ComplexScriptSize' V='-1' F='Inh'/><Cell N='LangID' V='en-GB' F='Inh'/><\/Row><\/Section><\/StyleSheet><StyleSheet ID='6' NameU='Theme' IsCustomNameU='1' Name='Theme' IsCustomName='1' LineStyle='0' FillStyle='0' TextStyle='0'><Cell N='EnableLineProps' V='1'/><Cell N='EnableFillProps' V='1'/><Cell N='EnableTextProps' V='1'/><Cell N='HideForApply' V='0'/><Cell N='LineWeight' V='Themed' F='THEMEVAL()'/><Cell N='LineColor' V='Themed' F='THEMEVAL()'/><Cell N='LinePattern' V='Themed' F='THEMEVAL()'/><Cell N='Rounding' V='Themed' F='THEMEVAL()'/><Cell N='EndArrowSize' V='2' F='Inh'/><Cell N='BeginArrow' V='0' F='Inh'/><Cell N='EndArrow' V='0' F='Inh'/><Cell N='LineCap' V='Themed' F='THEMEVAL()'/><Cell N='BeginArrowSize' V='2' F='Inh'/><Cell N='LineColorTrans' V='Themed' F='THEMEVAL()'/><Cell N='CompoundType' V='Themed' F='THEMEVAL()'/><Cell N='FillForegnd' V='Themed' F='THEMEVAL()'/><Cell N='FillBkgnd' V='Themed' F='THEMEVAL()'/><Cell N='FillPattern' V='Themed' F='THEMEVAL()'/><Cell N='ShdwForegnd' V='Themed' F='THEMEVAL()'/><Cell N='ShdwPattern' V='Themed' F='THEMEVAL()'/><Cell N='FillForegndTrans' V='Themed' F='THEMEVAL()'/><Cell N='FillBkgndTrans' V='Themed' F='THEMEVAL()'/><Cell N='ShdwForegndTrans' V='Themed' F='THEMEVAL()'/><Cell N='ShapeShdwType' V='Themed' F='THEMEVAL()'/><Cell N='ShapeShdwOffsetX' V='Themed' F='THEMEVAL()'/><Cell N='ShapeShdwOffsetY' V='Themed' F='THEMEVAL()'/><Cell N='ShapeShdwObliqueAngle' V='Themed' F='THEMEVAL()'/><Cell N='ShapeShdwScaleFactor' V='Themed' F='THEMEVAL()'/><Cell N='ShapeShdwBlur' V='Themed' F='THEMEVAL()'/><Cell N='ShapeShdwShow' V='0' F='Inh'/><Cell N='LineGradientDir' V='Themed' F='THEMEVAL()'/><Cell N='LineGradientAngle' V='Themed' F='THEMEVAL()'/><Cell N='FillGradientDir' V='Themed' F='THEMEVAL()'/><Cell N='FillGradientAngle' V='Themed' F='THEMEVAL()'/><Cell N='LineGradientEnabled' V='Themed' F='THEMEVAL()'/><Cell N='FillGradientEnabled' V='Themed' F='THEMEVAL()'/><Cell N='RotateGradientWithShape' V='Themed' F='THEMEVAL()'/><Cell N='UseGroupGradient' V='Themed' F='THEMEVAL()'/><Cell N='BevelTopType' V='Themed' F='THEMEVAL()'/><Cell N='BevelTopWidth' V='Themed' F='THEMEVAL()'/><Cell N='BevelTopHeight' V='Themed' F='THEMEVAL()'/><Cell N='BevelBottomType' V='0' F='Inh'/><Cell N='BevelBottomWidth' V='0' F='Inh'/><Cell N='BevelBottomHeight' V='0' F='Inh'/><Cell N='BevelDepthColor' V='1' F='Inh'/><Cell N='BevelDepthSize' V='0' F='Inh'/><Cell N='BevelContourColor' V='Themed' F='THEMEVAL()'/><Cell N='BevelContourSize' V='Themed' F='THEMEVAL()'/><Cell N='BevelMaterialType' V='Themed' F='THEMEVAL()'/><Cell N='BevelLightingType' V='Themed' F='THEMEVAL()'/><Cell N='BevelLightingAngle' V='Themed' F='THEMEVAL()'/><Cell N='ReflectionTrans' V='Themed' F='THEMEVAL()'/><Cell N='ReflectionSize' V='Themed' F='THEMEVAL()'/><Cell N='ReflectionDist' V='Themed' F='THEMEVAL()'/><Cell N='ReflectionBlur' V='Themed' F='THEMEVAL()'/><Cell N='GlowColor' V='Themed' F='THEMEVAL()'/><Cell N='GlowColorTrans' V='Themed' F='THEMEVAL()'/><Cell N='GlowSize' V='Themed' F='THEMEVAL()'/><Cell N='SoftEdgesSize' V='Themed' F='THEMEVAL()'/><Cell N='SketchSeed' V='0' F='Inh'/><Cell N='SketchEnabled' V='Themed' F='THEMEVAL()'/><Cell N='SketchAmount' V='Themed' F='THEMEVAL()'/><Cell N='SketchLineWeight' V='Themed' F='THEMEVAL()'/><Cell N='SketchLineChange' V='Themed' F='THEMEVAL()'/><Cell N='SketchFillChange' V='Themed' F='THEMEVAL()'/><Cell N='QuickStyleLineColor' V='100'/><Cell N='QuickStyleFillColor' V='100'/><Cell N='QuickStyleShadowColor' V='100'/><Cell N='QuickStyleFontColor' V='100'/><Cell N='QuickStyleLineMatrix' V='100'/><Cell N='QuickStyleFillMatrix' V='100'/><Cell N='QuickStyleEffectsMatrix' V='100'/><Cell N='QuickStyleFontMatrix' V='100'/><Cell N='QuickStyleType' V='0' F='Inh'/><Cell N='QuickStyleVariation' V='0' F='Inh'/><Cell N='ColorSchemeIndex' V='65534'/><Cell N='EffectSchemeIndex' V='65534'/><Cell N='ConnectorSchemeIndex' V='65534'/><Cell N='FontSchemeIndex' V='65534'/><Cell N='ThemeIndex' V='65534'/><Cell N='VariationColorIndex' V='65534'/><Cell N='VariationStyleIndex' V='65534'/><Cell N='EmbellishmentIndex' V='65534'/><Section N='Character'><Row IX='0'><Cell N='Font' V='Themed' F='THEMEVAL()'/><Cell N='Color' V='Themed' F='THEMEVAL()'/><Cell N='Style' V='Themed' F='THEMEVAL()'/><Cell N='Case' V='0' F='Inh'/><Cell N='Pos' V='0' F='Inh'/><Cell N='FontScale' V='1' F='Inh'/><Cell N='Size' V='0.1666666666666667' F='Inh'/><Cell N='DblUnderline' V='0' F='Inh'/><Cell N='Overline' V='0' F='Inh'/><Cell N='Strikethru' V='0' F='Inh'/><Cell N='DoubleStrikethrough' V='0' F='Inh'/><Cell N='Letterspace' V='0' F='Inh'/><Cell N='ColorTrans' V='0' F='Inh'/><Cell N='AsianFont' V='Themed' F='THEMEVAL()'/><Cell N='ComplexScriptFont' V='Themed' F='THEMEVAL()'/><Cell N='ComplexScriptSize' V='-1' F='Inh'/><Cell N='LangID' V='en-GB' F='Inh'/><\/Row><\/Section><Section N='FillGradient'><Row IX='0'><Cell N='GradientStopColor' V='Themed' F='THEMEVAL()'/><Cell N='GradientStopColorTrans' V='Themed' F='THEMEVAL()'/><Cell N='GradientStopPosition' V='Themed' F='THEMEVAL()'/><\/Row><Row IX='1'><Cell N='GradientStopColor' V='Themed' F='THEMEVAL()'/><Cell N='GradientStopColorTrans' V='Themed' F='THEMEVAL()'/><Cell N='GradientStopPosition' V='Themed' F='THEMEVAL()'/><\/Row><Row IX='2'><Cell N='GradientStopColor' V='Themed' F='THEMEVAL()'/><Cell N='GradientStopColorTrans' V='Themed' F='THEMEVAL()'/><Cell N='GradientStopPosition' V='Themed' F='THEMEVAL()'/><\/Row><Row IX='3'><Cell N='GradientStopColor' V='Themed' F='THEMEVAL()'/><Cell N='GradientStopColorTrans' V='Themed' F='THEMEVAL()'/><Cell N='GradientStopPosition' V='Themed' F='THEMEVAL()'/><\/Row><Row IX='4'><Cell N='GradientStopColor' V='Themed' F='THEMEVAL()'/><Cell N='GradientStopColorTrans' V='Themed' F='THEMEVAL()'/><Cell N='GradientStopPosition' V='Themed' F='THEMEVAL()'/><\/Row><Row IX='5'><Cell N='GradientStopColor' V='Themed' F='THEMEVAL()'/><Cell N='GradientStopColorTrans' V='Themed' F='THEMEVAL()'/><Cell N='GradientStopPosition' V='Themed' F='THEMEVAL()'/><\/Row><Row IX='6'><Cell N='GradientStopColor' V='Themed' F='THEMEVAL()'/><Cell N='GradientStopColorTrans' V='Themed' F='THEMEVAL()'/><Cell N='GradientStopPosition' V='Themed' F='THEMEVAL()'/><\/Row><Row IX='7'><Cell N='GradientStopColor' V='Themed' F='THEMEVAL()'/><Cell N='GradientStopColorTrans' V='Themed' F='THEMEVAL()'/><Cell N='GradientStopPosition' V='Themed' F='THEMEVAL()'/><\/Row><Row IX='8'><Cell N='GradientStopColor' V='Themed' F='THEMEVAL()'/><Cell N='GradientStopColorTrans' V='Themed' F='THEMEVAL()'/><Cell N='GradientStopPosition' V='Themed' F='THEMEVAL()'/><\/Row><Row IX='9'><Cell N='GradientStopColor' V='Themed' F='THEMEVAL()'/><Cell N='GradientStopColorTrans' V='Themed' F='THEMEVAL()'/><Cell N='GradientStopPosition' V='Themed' F='THEMEVAL()'/><\/Row><\/Section><Section N='LineGradient'><Row IX='0'><Cell N='GradientStopColor' V='Themed' F='THEMEVAL()'/><Cell N='GradientStopColorTrans' V='Themed' F='THEMEVAL()'/><Cell N='GradientStopPosition' V='Themed' F='THEMEVAL()'/><\/Row><Row IX='1'><Cell N='GradientStopColor' V='Themed' F='THEMEVAL()'/><Cell N='GradientStopColorTrans' V='Themed' F='THEMEVAL()'/><Cell N='GradientStopPosition' V='Themed' F='THEMEVAL()'/><\/Row><Row IX='2'><Cell N='GradientStopColor' V='Themed' F='THEMEVAL()'/><Cell N='GradientStopColorTrans' V='Themed' F='THEMEVAL()'/><Cell N='GradientStopPosition' V='Themed' F='THEMEVAL()'/><\/Row><Row IX='3'><Cell N='GradientStopColor' V='Themed' F='THEMEVAL()'/><Cell N='GradientStopColorTrans' V='Themed' F='THEMEVAL()'/><Cell N='GradientStopPosition' V='Themed' F='THEMEVAL()'/><\/Row><Row IX='4'><Cell N='GradientStopColor' V='Themed' F='THEMEVAL()'/><Cell N='GradientStopColorTrans' V='Themed' F='THEMEVAL()'/><Cell N='GradientStopPosition' V='Themed' F='THEMEVAL()'/><\/Row><Row IX='5'><Cell N='GradientStopColor' V='Themed' F='THEMEVAL()'/><Cell N='GradientStopColorTrans' V='Themed' F='THEMEVAL()'/><Cell N='GradientStopPosition' V='Themed' F='THEMEVAL()'/><\/Row><Row IX='6'><Cell N='GradientStopColor' V='Themed' F='THEMEVAL()'/><Cell N='GradientStopColorTrans' V='Themed' F='THEMEVAL()'/><Cell N='GradientStopPosition' V='Themed' F='THEMEVAL()'/><\/Row><Row IX='7'><Cell N='GradientStopColor' V='Themed' F='THEMEVAL()'/><Cell N='GradientStopColorTrans' V='Themed' F='THEMEVAL()'/><Cell N='GradientStopPosition' V='Themed' F='THEMEVAL()'/><\/Row><Row IX='8'><Cell N='GradientStopColor' V='Themed' F='THEMEVAL()'/><Cell N='GradientStopColorTrans' V='Themed' F='THEMEVAL()'/><Cell N='GradientStopPosition' V='Themed' F='THEMEVAL()'/><\/Row><Row IX='9'><Cell N='GradientStopColor' V='Themed' F='THEMEVAL()'/><Cell N='GradientStopColorTrans' V='Themed' F='THEMEVAL()'/><Cell N='GradientStopPosition' V='Themed' F='THEMEVAL()'/><\/Row><\/Section><\/StyleSheet><StyleSheet ID='7' NameU='Connector' IsCustomNameU='1' Name='Connector' IsCustomName='1' LineStyle='3' FillStyle='3' TextStyle='3'><Cell N='EnableLineProps' V='1'/><Cell N='EnableFillProps' V='1'/><Cell N='EnableTextProps' V='1'/><Cell N='HideForApply' V='0'/><Cell N='LeftMargin' V='0.05555555555555555' U='PT' F='Inh'/><Cell N='RightMargin' V='0.05555555555555555' U='PT' F='Inh'/><Cell N='TopMargin' V='0.05555555555555555' U='PT' F='Inh'/><Cell N='BottomMargin' V='0.05555555555555555' U='PT' F='Inh'/><Cell N='VerticalAlign' V='1' F='Inh'/><Cell N='TextBkgnd' V='#ffffff' F='THEMEGUARD(THEMEVAL(\"BackgroundColor\")+1)'/><Cell N='DefaultTabStop' V='0.5905511811023622' F='Inh'/><Cell N='TextDirection' V='0' F='Inh'/><Cell N='TextBkgndTrans' V='0' F='Inh'/><Cell N='QuickStyleLineColor' V='100'/><Cell N='QuickStyleFillColor' V='100'/><Cell N='QuickStyleShadowColor' V='100'/><Cell N='QuickStyleFontColor' V='100'/><Cell N='QuickStyleLineMatrix' V='1'/><Cell N='QuickStyleFillMatrix' V='1'/><Cell N='QuickStyleEffectsMatrix' V='1'/><Cell N='QuickStyleFontMatrix' V='1'/><Cell N='QuickStyleType' V='0'/><Cell N='QuickStyleVariation' V='0'/><Cell N='LineWeight' V='Themed' F='Inh'/><Cell N='LineColor' V='Themed' F='Inh'/><Cell N='LinePattern' V='Themed' F='Inh'/><Cell N='Rounding' V='Themed' F='Inh'/><Cell N='EndArrowSize' V='Themed' F='THEMEVAL()'/><Cell N='BeginArrow' V='Themed' F='THEMEVAL()'/><Cell N='EndArrow' V='Themed' F='THEMEVAL()'/><Cell N='LineCap' V='Themed' F='Inh'/><Cell N='BeginArrowSize' V='Themed' F='THEMEVAL()'/><Cell N='LineColorTrans' V='Themed' F='Inh'/><Cell N='CompoundType' V='Themed' F='Inh'/><Cell N='NoObjHandles' V='0' F='Inh'/><Cell N='NonPrinting' V='0' F='Inh'/><Cell N='NoCtlHandles' V='0' F='Inh'/><Cell N='NoAlignBox' V='0' F='Inh'/><Cell N='UpdateAlignBox' V='0' F='Inh'/><Cell N='HideText' V='0' F='Inh'/><Cell N='DynFeedback' V='0' F='Inh'/><Cell N='GlueType' V='0' F='Inh'/><Cell N='WalkPreference' V='0' F='Inh'/><Cell N='BegTrigger' V='0' F='No Formula'/><Cell N='EndTrigger' V='0' F='No Formula'/><Cell N='ObjType' V='0' F='Inh'/><Cell N='Comment' V='' F='Inh'/><Cell N='IsDropSource' V='0' F='Inh'/><Cell N='NoLiveDynamics' V='0' F='Inh'/><Cell N='LocalizeMerge' V='0' F='Inh'/><Cell N='NoProofing' V='0' F='Inh'/><Cell N='Calendar' V='0' F='Inh'/><Cell N='LangID' V='en-GB' F='Inh'/><Cell N='ShapeKeywords' V='' F='Inh'/><Cell N='DropOnPageScale' V='1' F='Inh'/><Section N='Character'><Row IX='0'><Cell N='Font' V='Themed' F='Inh'/><Cell N='Color' V='Themed' F='Inh'/><Cell N='Style' V='Themed' F='Inh'/><Cell N='Case' V='0' F='Inh'/><Cell N='Pos' V='0' F='Inh'/><Cell N='FontScale' V='1' F='Inh'/><Cell N='Size' V='0.1111111111111111'/><Cell N='DblUnderline' V='0' F='Inh'/><Cell N='Overline' V='0' F='Inh'/><Cell N='Strikethru' V='0' F='Inh'/><Cell N='DoubleStrikethrough' V='0' F='Inh'/><Cell N='Letterspace' V='0' F='Inh'/><Cell N='ColorTrans' V='0' F='Inh'/><Cell N='AsianFont' V='Themed' F='Inh'/><Cell N='ComplexScriptFont' V='Themed' F='Inh'/><Cell N='ComplexScriptSize' V='-1' F='Inh'/><Cell N='LangID' V='en-GB' F='Inh'/><\/Row><\/Section><\/StyleSheet><\/StyleSheets><DocumentSheet NameU='TheDoc' IsCustomNameU='1' Name='TheDoc' IsCustomName='1' LineStyle='0' FillStyle='0' TextStyle='0'><Cell N='OutputFormat' V='0'/><Cell N='LockPreview' V='0'/><Cell N='AddMarkup' V='0'/><Cell N='ViewMarkup' V='0'/><Cell N='DocLockReplace' V='0' U='BOOL'/><Cell N='NoCoauth' V='0' U='BOOL'/><Cell N='DocLockDuplicatePage' V='0' U='BOOL'/><Cell N='PreviewQuality' V='0'/><Cell N='PreviewScope' V='0'/><Cell N='DocLangID' V='en-GB'/><Section N='User'><Row N='msvNoAutoConnect'><Cell N='Value' V='1'/><Cell N='Prompt' V='' F='No Formula'/><\/Row><\/Section><\/DocumentSheet><\/VisioDocument>";
+var WINXML="<?xml version='1.0' encoding='utf-8' ?>\n<Windows ClientWidth='1920' ClientHeight='807' xmlns='http://schemas.microsoft.com/office/visio/2012/main' xmlns:r='http://schemas.openxmlformats.org/officeDocument/2006/relationships' xml:space='preserve'><Window ID='0' WindowType='Drawing' WindowState='1073741824' WindowLeft='-9' WindowTop='-38' WindowWidth='1938' WindowHeight='854' ContainerType='Page' Page='0' ViewScale='1' ViewCenterX='4.0629923395543' ViewCenterY='8.956693384192'><ShowRulers>1<\/ShowRulers><ShowGrid>1<\/ShowGrid><ShowPageBreaks>0<\/ShowPageBreaks><ShowGuides>1<\/ShowGuides><ShowConnectionPoints>1<\/ShowConnectionPoints><GlueSettings>9<\/GlueSettings><SnapSettings>65847<\/SnapSettings><SnapExtensions>34<\/SnapExtensions><SnapAngles/><DynamicGridEnabled>1<\/DynamicGridEnabled><TabSplitterPos>0.5<\/TabSplitterPos><\/Window><\/Windows>";
+function buildVsdx(){
+  var a=1e9,b=1e9,c=-1e9,d=-1e9;
+  S.rects.forEach(function(r){var q=r.type==='door'?doorBox(r):[r.x,r.y,r.x+r.w,r.y+r.h];a=Math.min(a,q[0]);b=Math.min(b,q[1]);c=Math.max(c,q[2]);d=Math.max(d,q[3])});
+  var mg=1,W=(c-a)+2*mg,H=(d-b)+2*mg;
+  var types=['pillar','wall','door','stair'],lay=['Pillar','Wall','Door','Stair'];
+  var NS="xmlns='http://schemas.microsoft.com/office/visio/2012/main' xmlns:r='http://schemas.openxmlformats.org/officeDocument/2006/relationships' xml:space='preserve'";
+  function C(n,v,f,u){return "<Cell N='"+n+"' V='"+v+"'"+(f?" F='"+f+"'":'')+(u?" U='"+u+"'":'')+"/>"}
+  var layers="<Section N='Layer'>";
+  lay.forEach(function(n,i){layers+="<Row IX='"+i+"'>"+C('Name',n)+C('Color','255')+C('Status','0')+C('Visible','1')+C('Print','1')+C('Active','0')+C('Lock','0')+C('Snap','1')+C('Glue','1')+C('NameUniv',n)+C('ColorTrans','0')+"</Row>"});
+  layers+="</Section>";
+  var cx=W*IN/2,cy=H*IN/2;
+  var sheet="<PageSheet LineStyle='0' FillStyle='0' TextStyle='0'>"+C('PageWidth',W*IN)+C('PageHeight',H*IN)+C('ShdwOffsetX','0.1181102362204724')+C('ShdwOffsetY','-0.1181102362204724')
+    +C('PageScale',IN/100,'','MM')+C('DrawingScale',IN,'','MM')+C('DrawingSizeType','0')+C('DrawingScaleType','0')+C('InhibitSnap','0')+C('PageLockReplace','0','','BOOL')+C('PageLockDuplicate','0','','BOOL')+C('UIVisibility','0')+C('ShdwType','0')+C('ShdwObliqueAngle','0')+C('ShdwScaleFactor','1')+C('DrawingResizeType','1')+C('PageShapeSplit','1')+layers+"</PageSheet>";
+  var shapes='',nid=0;
+  function wx_(x){return (x-a+mg)*IN}
+  function wy_(y){return (y-b+mg)*IN}
+  function poly(pts,closed,o){
+    var xs=pts.map(function(q){return q[0]}),ys=pts.map(function(q){return q[1]});
+    var x0=Math.min.apply(null,xs),y0=Math.min.apply(null,ys),w=(Math.max.apply(null,xs)-x0)*IN,h=(Math.max.apply(null,ys)-y0)*IN;
+    var g="<Section N='Geometry' IX='0'>"+C('NoFill',o.nofill?'1':'0')+C('NoLine','0')+C('NoShow','0')+C('NoSnap','0')+C('NoQuickDrag','0');
+    pts.forEach(function(q,k){g+="<Row T='"+(k?'LineTo':'MoveTo')+"' IX='"+(k+1)+"'>"+C('X',(q[0]-x0)*IN)+C('Y',(q[1]-y0)*IN)+"</Row>"});
+    if(closed)g+="<Row T='LineTo' IX='"+(pts.length+1)+"'>"+C('X',(pts[0][0]-x0)*IN)+C('Y',(pts[0][1]-y0)*IN)+"</Row>";
+    g+="</Section>";
+    return "<Shape ID='"+(++nid)+"' Type='Shape' LineStyle='3' FillStyle='3' TextStyle='3'>"
+      +C('PinX',wx_(x0)+w/2)+C('PinY',wy_(y0)+h/2)+C('Width',w)+C('Height',h)+C('LocPinX',w/2,'Width*0.5')+C('LocPinY',h/2,'Height*0.5')
+      +C('Angle','0')+C('FlipX','0')+C('FlipY','0')+C('ResizeMode','0')+C('ObjType','1')+C('LayerMember',2)+o.cells
+      +"<Section N='Character'><Row IX='0'>"+C('Size','0.0556')+"</Row></Section>"+g+(o.text?"<Text>"+esc(o.text)+"</Text>":'')+"</Shape>"}
+  function doorXml(r){
+    var x=poly([[r.x,r.y],[r.x+r.w,r.y],[r.x+r.w,r.y+r.h],[r.x,r.y+r.h]],true,{nofill:true,text:r.label||'',cells:C('FillPattern','0')+C('LineWeight','0.001388888888889')+C('LineColor','#808080')});
+    doorLeaves(r).forEach(function(l){
+      x+=poly(leafPts(l),true,{cells:C('FillForegnd','#000000')+C('FillBkgnd','#000000')+C('FillPattern','1')+C('LinePattern','0')});
+      x+=poly(arcPts(l,24),false,{nofill:true,cells:C('FillPattern','0')+C('LineWeight','0.003472222222222')+C('LineColor','#000000')})});
+    return x}
+  S.rects.forEach(function(r,i){
+    if(r.type==='door'){shapes+=doorXml(r);return}
+    var w=r.w*IN,h=r.h*IN,px=(r.x-a+mg)*IN+w/2,py=(r.y-b+mg)*IN+h/2;
+    var li=Math.max(0,types.indexOf(r.type));
+    var txt=r.label||'';
+    shapes+="<Shape ID='"+(++nid)+"' Type='Shape' LineStyle='3' FillStyle='3' TextStyle='3'>"
+      +C('PinX',px)+C('PinY',py)+C('Width',w)+C('Height',h)+C('LocPinX',w/2,'Width*0.5')+C('LocPinY',h/2,'Height*0.5')
+      +C('Angle','0')+C('FlipX','0')+C('FlipY','0')+C('ResizeMode','0')+C('ObjType','1')
+      +C('LayerMember',li)+(r.type==='pillar'?C('FillForegnd','#000000')+C('FillBkgnd','#000000')+C('FillPattern','1')+C('LinePattern','0'):r.type==='wall'?C('FillForegnd','#B5524A')+C('FillBkgnd','#FFFFFF')+C('FillPattern','16')+C('LineWeight','0.001388888888889')+C('LineColor','#000000'):C('FillForegnd',COL[r.type]||'#888888'))
+      +"<Section N='Character'><Row IX='0'>"+(r.type==='pillar'?C('Color','#FFFFFF'):'')+C('Size','0.0556')+"</Row></Section>"
+      +"<Section N='Geometry' IX='0'>"+C('NoFill','0')+C('NoLine','0')+C('NoShow','0')+C('NoSnap','0')+C('NoQuickDrag','0')
+      +"<Row T='RelMoveTo' IX='1'>"+C('X','0')+C('Y','0')+"</Row>"
+      +"<Row T='RelLineTo' IX='2'>"+C('X','1')+C('Y','0')+"</Row>"
+      +"<Row T='RelLineTo' IX='3'>"+C('X','1')+C('Y','1')+"</Row>"
+      +"<Row T='RelLineTo' IX='4'>"+C('X','0')+C('Y','1')+"</Row>"
+      +"<Row T='RelLineTo' IX='5'>"+C('X','0')+C('Y','0')+"</Row></Section>"
+      +(txt?"<Text>"+esc(txt)+"</Text>":'')+"</Shape>";
+  });
+  var z=new JSZip();var zf=z.file.bind(z);z.file=function(n,d){return zf(n,d,{createFolders:false})};
+  var H1='<?xml version="1.0" encoding="UTF-8" standalone="yes"?>\r\n',H2="<?xml version='1.0' encoding='utf-8' ?>\r\n";
+  var RT='http://schemas.microsoft.com/visio/2010/relationships/';
+  z.file('[Content_Types].xml',H1+'<Types xmlns="http://schemas.openxmlformats.org/package/2006/content-types"><Default Extension="rels" ContentType="application/vnd.openxmlformats-package.relationships+xml"/><Default Extension="xml" ContentType="application/xml"/><Override PartName="/visio/document.xml" ContentType="application/vnd.ms-visio.drawing.main+xml"/><Override PartName="/visio/pages/pages.xml" ContentType="application/vnd.ms-visio.pages+xml"/><Override PartName="/visio/pages/page1.xml" ContentType="application/vnd.ms-visio.page+xml"/><Override PartName="/visio/windows.xml" ContentType="application/vnd.ms-visio.windows+xml"/></Types>');
+  z.file('_rels/.rels',H1+'<Relationships xmlns="http://schemas.openxmlformats.org/package/2006/relationships"><Relationship Id="rId1" Type="'+RT+'document" Target="visio/document.xml"/></Relationships>');
+  z.file('visio/document.xml',DOCXML);
+  z.file('visio/_rels/document.xml.rels',H1+'<Relationships xmlns="http://schemas.openxmlformats.org/package/2006/relationships"><Relationship Id="rId2" Type="'+RT+'pages" Target="pages/pages.xml"/><Relationship Id="rId3" Type="'+RT+'windows" Target="windows.xml"/></Relationships>');
+  z.file('visio/windows.xml',WINXML.replace(/ViewScale='[^']*'/,"ViewScale='-1'").replace(/ViewCenterX='[^']*'/,"ViewCenterX='"+cx+"'").replace(/ViewCenterY='[^']*'/,"ViewCenterY='"+cy+"'"));
+  z.file('visio/pages/pages.xml',H2+"<Pages "+NS+"><Page ID='0' NameU='Page-1' Name='Page-1' ViewScale='-1' ViewCenterX='"+cx+"' ViewCenterY='"+cy+"'>"+sheet+"<Rel r:id='rId1'/></Page></Pages>");
+  z.file('visio/pages/_rels/pages.xml.rels',H1+'<Relationships xmlns="http://schemas.openxmlformats.org/package/2006/relationships"><Relationship Id="rId1" Type="'+RT+'page" Target="page1.xml"/></Relationships>');
+  z.file('visio/pages/page1.xml',H2+"<PageContents "+NS+"><Shapes>"+shapes+"</Shapes></PageContents>");
+  return z.generateAsync({type:'blob',mimeType:'application/zip',compression:'DEFLATE'});
+}
+$('exp').onclick=function(){
+  if(!S.rects.length){msg('Nothing to export yet.');return}
+  if(typeof JSZip==='undefined'){msg('Zip library did not load. Check your connection and reload.');return}
+  buildVsdx().then(function(bl){
+    var fn=(cur().name||'layout').replace(/[^\w\-]+/g,'_');saveFile(fn+'.vsdx',new Blob([bl],{type:'application/vnd.ms-visio.drawing'}));
+  })};
+
+if('serviceWorker' in navigator){window.addEventListener('load',function(){navigator.serviceWorker.register('sw.js').catch(function(){})})}
+if(navigator.storage&&navigator.storage.persist){navigator.storage.persist().catch(function(){})}
+load();renderPj();window.addEventListener('resize',resize);resize();fit();upd();
+})();
+</script>
+</body>
+</html>
