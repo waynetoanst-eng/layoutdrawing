@@ -66,11 +66,16 @@ canvas{position:absolute;inset:0;width:100%;height:100%;touch-action:none}
     <div class="row" style="margin-top:4px"><button id="lk">Lock</button><button id="rzb">Edge drag: off</button><button id="del">Delete</button></div>
     <div class="row" style="margin-top:4px"><span class="lbl">Move by</span>X<input id="mx" type="number" step="0.01" value="0"> Y<input id="my" type="number" step="0.01" value="0"><button class="p" id="mv">Move</button></div>
   </div>
+  <div id="tp-align" hidden>
+    <div class="row"><button id="mt">Multi-select: off</button><button id="mnone">Select none</button></div>
+    <div class="row" style="margin-top:4px"><span class="lbl">Align to the last selected shape</span></div>
+    <div class="row"><button data-al="l">Left</button><button data-al="c">Center</button><button data-al="r">Right</button><button data-al="t">Top</button><button data-al="m">Middle</button><button data-al="b">Bottom</button></div>
+  </div>
   <div class="row dir" id="gaprow" hidden><span class="lbl">Gap</span>
     <button data-d="px">+X</button><button data-d="nx">-X</button><button data-d="py">+Y</button><button data-d="ny">-Y</button>
     <input id="gap" type="number" step="0.01" value="0"> m
     <select id="al"><option value="s">Align start</option><option value="c">Align center</option><option value="e">Align end</option></select></div>
-  <div id="tabs"><button data-t="add">Add</button><button data-t="place">Place</button><button data-t="edit">Edit</button></div>
+  <div id="tabs"><button data-t="add">Add</button><button data-t="place">Place</button><button data-t="edit">Edit</button><button data-t="align">Align</button></div>
 </div>
 <script src="jszip.min.js"></script>
 <script>
@@ -153,6 +158,7 @@ function draw(){
     else{ctx.fillStyle=COL[r.type]||'#888';ctx.globalAlpha=.75;ctx.fillRect(X,Y,W,H);ctx.globalAlpha=1}
     if(on){ctx.lineWidth=3;ctx.strokeStyle=r.id===sel?css('--acc'):css('--ref');ctx.strokeRect(X,Y,W,H)}
     else if(r.type!=='pillar'&&r.type!=='door'){ctx.lineWidth=r.type==='wall'?.6:1;ctx.strokeStyle=r.type==='wall'?'#000':css('--fg');ctx.strokeRect(X,Y,W,H)}
+    if(multi&&r.id!==sel&&ms.indexOf(r.id)>=0){ctx.setLineDash([6,3]);ctx.lineWidth=3;ctx.strokeStyle=css('--acc');ctx.strokeRect(X,Y,W,H);ctx.setLineDash([])}
     if(r.locked){ctx.fillStyle='#e03131';ctx.fillRect(X+W-7,Y,7,7)}
     if(r.label&&W>34&&H>14){ctx.fillStyle=r.type==='wall'?'#000':'#fff';ctx.font='11px system-ui';ctx.fillText(r.label,X+3,Y+12)}
   });
@@ -171,27 +177,33 @@ function drawHandles(){
   [['l',x0,my],['r',x1,my],['t',mx,yt],['b',mx,yb]].filter(function(q){return axis==='f'||(axis==='x'?(q[0]==='l'||q[0]==='r'):(q[0]==='t'||q[0]==='b'))}).forEach(function(q){ctx.fillRect(q[1]-6,q[2]-6,12,12);ctx.strokeRect(q[1]-6,q[2]-6,12,12)})}
 function doorOpts(){return {dk:$('dk').value,hg:$('dh').value,sw:$('ds').value}}
 function upd(){
+  if(multi){ms=ms.filter(function(i){return get(i)});if(sel!=null&&get(sel)&&ms.indexOf(sel)<0)ms.push(sel);if(ms.length&&ms.indexOf(sel)<0)sel=ms[ms.length-1];if(!ms.length)sel=null}
+  dw=false;dh2=false;
   var r=get(sel);
   if(r&&r.type==='door'){$('dk').value=r.dk||'single';$('dh').value=r.hg||'a';$('ds').value=r.sw||'b'}
   $('dh').disabled=($('dk').value==='double');
   dvis();
-  $('info').textContent=r?((r.label||r.type)+' ('+r.x+','+r.y+')'+(r.locked?' LOCKED':'')):'none';
+  $('info').textContent=multi?(ms.length+' selected'+(r?' \u00b7 anchor: '+(r.label||r.type):'')):(r?((r.label||r.type)+' ('+r.x+','+r.y+')'+(r.locked?' LOCKED':'')):'none');
   $('lk').textContent=r&&r.locked?'Unlock':'Lock';
   if(r){$('ew').value=r.w;$('eh').value=r.h}
 }
 function hit(px,py){var x=wx(px),y=wy(py);for(var i=S.rects.length-1;i>=0;i--){var r=S.rects[i],qx=0,qy=0;if(r.type==='door'){var m=16/V.k;qx=Math.max(0,(m-r.w)/2);qy=Math.max(0,(m-r.h)/2)}if(x>=r.x-qx&&x<=r.x+r.w+qx&&y>=r.y-qy&&y<=r.y+r.h+qy)return r}return null}
 
 /* pointer handling */
-var P={},drag=null,pan=null,pinch=null,rsz=null,rz=false,axis='f';
+var P={},drag=null,pan=null,pinch=null,rsz=null,rz=false,axis='f',multi=false,ms=[],tap=null,dw=false,dh2=false;
+function selIds(){return multi?ms.filter(function(i){return get(i)}):(sel==null?[]:[sel])}
+function targets(){return selIds().map(get)}
+function toggleSel(id){var i=ms.indexOf(id);if(i>=0){ms.splice(i,1);sel=ms.length?ms[ms.length-1]:null}else{ms.push(id);sel=id}draw();upd();msg(ms.length+' selected. The last one tapped is the anchor (solid outline) others align to.')}
 function pos(e){var b=cv.getBoundingClientRect();return {x:e.clientX-b.left,y:e.clientY-b.top}}
 cv.addEventListener('pointerdown',function(e){
   cv.setPointerCapture(e.pointerId);var p=pos(e);P[e.pointerId]=p;
   var ids=Object.keys(P);
-  if(ids.length===2){drag=null;pan=null;rsz=null;var a=P[ids[0]],b=P[ids[1]];pinch={d:Math.hypot(a.x-b.x,a.y-b.y),k:V.k};return}
-  if(rz){var cs=get(sel);if(cs&&!cs.locked){var ed=edgeAt(cs,p);if(ed){snap();
+  if(ids.length===2){drag=null;pan=null;rsz=null;tap=null;var a=P[ids[0]],b=P[ids[1]];pinch={d:Math.hypot(a.x-b.x,a.y-b.y),k:V.k};return}
+  if(rz&&!multi){var cs=get(sel);if(cs&&!cs.locked){var ed=edgeAt(cs,p);if(ed){snap();
     rsz={id:cs.id,edge:ed,x0:cs.x,y0:cs.y,x1:cs.x+cs.w,y1:cs.y+cs.h,moved:false,sx0:p.x,sy0:p.y,started:false,
       off:ed==='l'?wx(p.x)-cs.x:ed==='r'?wx(p.x)-(cs.x+cs.w):ed==='t'?wy(p.y)-(cs.y+cs.h):wy(p.y)-cs.y};draw();return}}}
   var r=hit(p.x,p.y);
+  if(multi){tap=r?{id:r.id,x:p.x,y:p.y}:null;pan={x:p.x,y:p.y,ox:V.ox,oy:V.oy};draw();return}
   if(r&&(r.locked||rz)){sel=r.id;pan={x:p.x,y:p.y,ox:V.ox,oy:V.oy};upd()}
   else if(r){sel=r.id;snap();drag={id:r.id,dx:wx(p.x)-r.x,dy:wy(p.y)-r.y,moved:false,x0:r.x,y0:r.y,sx0:p.x,sy0:p.y,started:false};upd()}
   else{sel=null;pan={x:p.x,y:p.y,ox:V.ox,oy:V.oy};upd()}
@@ -223,10 +235,10 @@ cv.addEventListener('pointermove',function(e){
     if(axis==='x')ny=drag.y0;if(axis==='y')nx=drag.x0;r.x=r2(nx);r.y=r2(ny);drag.moved=true;draw();upd();return}
   if(pan){V.ox=pan.ox+p.x-pan.x;V.oy=pan.oy+p.y-pan.y;draw()}
 });
-function up(e){delete P[e.pointerId];if(Object.keys(P).length<2)pinch=null;
+function up(e){var q=pos(e);if(tap&&Math.hypot(q.x-tap.x,q.y-tap.y)<6)toggleSel(tap.id);tap=null;delete P[e.pointerId];if(Object.keys(P).length<2)pinch=null;
   if(rsz){if(!rsz.moved)hist.pop();save();rsz=null}
   if(drag){if(!drag.moved)hist.pop();save()}drag=null;pan=null}
-cv.addEventListener('pointerup',up);cv.addEventListener('pointercancel',up);
+cv.addEventListener('pointerup',up);cv.addEventListener('pointercancel',function(e){tap=null;up(e)});
 cv.addEventListener('wheel',function(e){e.preventDefault();var p=pos(e),a=wx(p.x),b=wy(p.y);
   V.k=Math.max(2,Math.min(400,V.k*(e.deltaY<0?1.15:1/1.15)));V.ox=p.x-a*V.k;V.oy=p.y+b*V.k;draw()},{passive:false});
 
@@ -238,9 +250,20 @@ $('add').onclick=function(){
   var r={id:S.next++,x:x,y:y,w:w,h:h,type:$('nt').value,label:$('nl').value};
   if(r.type==='door'){var o=doorOpts();r.dk=o.dk;r.hg=o.hg;r.sw=o.sw}
   S.rects.push(r);sel=r.id;$('nl').value='';save();msg('Added. Drag to place roughly, then use Gap for exact distance.')};
-$('ap').onclick=function(){var r=get(sel);if(!r)return;if(r.locked){msg('Locked. Unlock it first.');return}var w=parseFloat($('ew').value),h=parseFloat($('eh').value);
-  if(!(w>0&&h>0))return;snap();r.w=w;r.h=h;save()};
-$('del').onclick=function(){if(sel==null)return;var dr=get(sel);if(dr&&dr.locked){msg('Locked. Unlock it first.');return}snap();S.rects=S.rects.filter(function(r){return r.id!==sel});if(ref===sel)ref=null;sel=null;save()};
+$('ew').oninput=function(){dw=true};$('eh').oninput=function(){dh2=true};
+$('ap').onclick=function(){var t=targets();if(!t.length)return;
+  var w=parseFloat($('ew').value),h=parseFloat($('eh').value),uw=!multi||dw,uh=!multi||dh2;
+  if((uw&&!(w>0))||(uh&&!(h>0))||(!uw&&!uh)){msg(multi?'Change the width and/or height first (only changed fields are applied).':'Enter a width and height above 0.');return}
+  var mv=t.filter(function(r){return !r.locked});if(!mv.length){msg('Locked. Unlock it first.');return}
+  snap();mv.forEach(function(r){if(uw)r.w=w;if(uh)r.h=h});save();msg('Size set on '+mv.length+' shape(s).')};
+function delReset(){$('del').dataset.c='';$('del').textContent='Delete'}
+$('del').onclick=function(){var t=targets();if(!t.length)return;
+  var dl=t.filter(function(r){return !r.locked});if(!dl.length){msg('Locked. Unlock it first.');return}
+  if(dl.length>1&&$('del').dataset.c!=='1'){$('del').dataset.c='1';$('del').textContent='Tap again: delete '+dl.length;setTimeout(delReset,2500);return}
+  delReset();snap();var di=dl.map(function(r){return r.id});
+  S.rects=S.rects.filter(function(r){return di.indexOf(r.id)<0});if(di.indexOf(ref)>=0)ref=null;
+  ms=ms.filter(function(i){return di.indexOf(i)<0});sel=multi?(ms.length?ms[ms.length-1]:null):null;
+  save();msg('Deleted '+dl.length+' shape(s).'+(t.length>dl.length?' Locked shapes were kept.':''))};
 $('mr').onclick=function(){if(sel==null)return;ref=sel;draw();msg('Reference set (orange). Select another shape to place.')};
 $('undo').onclick=function(){var t=hist.pop();if(t){S=JSON.parse(t);sel=null;save()}};
 document.querySelectorAll('.dir button[data-d]').forEach(function(b){
@@ -268,7 +291,9 @@ function rel(m,r,d,al){
   else{m.x=al==='e'?r.x+r.w-m.w:al==='c'?r.x+(r.w-m.w)/2:r.x}
   m.x=r2(m.x);m.y=r2(m.y)}
 function gapv(){var d=parseFloat($('gap').value);return isNaN(d)?0:d}
-$('lk').onclick=function(){var r=get(sel);if(!r){msg('Select a shape first.');return}snap();r.locked=!r.locked;save();msg(r.locked?'Locked. It cannot be dragged, resized, moved or deleted.':'Unlocked.')};
+$('lk').onclick=function(){var t=targets();if(!t.length){msg('Select a shape first.');return}
+  var a=get(sel)||t[0],nv=!a.locked;snap();t.forEach(function(r){r.locked=nv});save();
+  msg((nv?'Locked ':'Unlocked ')+t.length+' shape(s).'+(nv?' Locked shapes cannot be dragged, resized, moved or deleted.':''))};
 $('lkall').onclick=function(){snap();S.rects.forEach(function(r){r.locked=true});save();msg('All shapes locked.')};
 $('ulall').onclick=function(){snap();S.rects.forEach(function(r){r.locked=false});save();msg('All shapes unlocked.')};
 $('dup').onclick=function(){var r=get(sel);if(!r){msg('Select a shape first.');return}
@@ -285,17 +310,17 @@ function applyDoor(){var r=get(sel);
     var o=doorOpts();snap();r.dk=o.dk;r.hg=o.hg;r.sw=o.sw;save()}
   else{$('dh').disabled=($('dk').value==='double')}}
 $('dk').onchange=applyDoor;$('dh').onchange=applyDoor;$('ds').onchange=applyDoor;
-$('mv').onclick=function(){var r=get(sel);if(!r){msg('Select a shape first.');return}
-  if(r.locked){msg('Locked. Unlock it first.');return}
+$('mv').onclick=function(){var t=targets();if(!t.length){msg('Select a shape first.');return}
+  var mv=t.filter(function(r){return !r.locked});if(!mv.length){msg('Locked. Unlock it first.');return}
   var dx=parseFloat($('mx').value),dy=parseFloat($('my').value);if(isNaN(dx))dx=0;if(isNaN(dy))dy=0;
   if(!dx&&!dy){msg('Enter an X or Y offset in metres (+X right, +Y up, minus for the other way).');return}
-  snap();r.x=r2(r.x+dx);r.y=r2(r.y+dy);save();msg('Moved '+dx+' m in X and '+dy+' m in Y.')};
+  snap();mv.forEach(function(r){r.x=r2(r.x+dx);r.y=r2(r.y+dy)});save();msg('Moved '+mv.length+' shape(s): '+dx+' m in X, '+dy+' m in Y.')};
 $('rzb').onclick=function(){rz=!rz;$('rzb').textContent='Edge drag: '+(rz?'on':'off');$('rzb').classList.toggle('p',rz);draw();
   msg(rz?'Edge drag on: select a shape, then drag one of its edges. It snaps to other shapes. Turn it off to move shapes by dragging.':'Edge drag off.')};
 var tab=null;
 function dvis(){var r=get(sel);$('drow').hidden=!((tab==='add'&&$('nt').value==='door')||(tab==='edit'&&r&&r.type==='door'))}
 function setTab(t){tab=(tab===t)?null:t;
-  ['add','place','edit'].forEach(function(n){$('tp-'+n).hidden=(tab!==n)});
+  ['add','place','edit','align'].forEach(function(n){$('tp-'+n).hidden=(tab!==n)});
   document.querySelectorAll('#tabs button').forEach(function(b){b.classList.toggle('p',b.dataset.t===tab)});
   $('gaprow').hidden=!(tab==='add'||tab==='place');dvis()}
 document.querySelectorAll('#tabs button').forEach(function(b){b.onclick=function(){setTab(b.dataset.t)}});
@@ -305,6 +330,21 @@ if(window.ResizeObserver){new ResizeObserver(function(){resize()}).observe($('cv
 document.querySelectorAll('#axs button').forEach(function(b){b.onclick=function(){axis=b.dataset.a;
   document.querySelectorAll('#axs button').forEach(function(x){x.classList.toggle('p',x===b)});draw();
   msg(axis==='f'?'Axis free.':axis==='x'?'X only: shapes move left/right only, and only the left/right edges can be dragged.':'Y only: shapes move up/down only, and only the top/bottom edges can be dragged.')}});
+$('mt').onclick=function(){multi=!multi;ms=multi&&sel!=null?[sel]:[];
+  $('mt').textContent='Multi-select: '+(multi?'on':'off');$('mt').classList.toggle('p',multi);draw();upd();
+  msg(multi?'Multi-select on: tap shapes to add or remove them. The last one tapped is the anchor that others align to. Dragging pans the view.':'Multi-select off.')};
+$('mnone').onclick=function(){ms=[];sel=null;draw();upd()};
+var ALN={l:'left',c:'center',r:'right',t:'top',m:'middle',b:'bottom'};
+document.querySelectorAll('[data-al]').forEach(function(b){b.onclick=function(){
+  var k=b.dataset.al,a=get(sel);
+  if(!multi||ms.length<2||!a){msg('Turn on Multi-select and tap at least 2 shapes. The last one tapped is the anchor the others align to.');return}
+  var mv=ms.filter(function(i){return i!==a.id}).map(get).filter(function(r){return r&&!r.locked});
+  if(!mv.length){msg('The other selected shapes are locked.');return}
+  snap();mv.forEach(function(m){
+    if(k==='l')m.x=a.x;if(k==='r')m.x=a.x+a.w-m.w;if(k==='c')m.x=a.x+(a.w-m.w)/2;
+    if(k==='b')m.y=a.y;if(k==='t')m.y=a.y+a.h-m.h;if(k==='m')m.y=a.y+(a.h-m.h)/2;
+    m.x=r2(m.x);m.y=r2(m.y)});
+  save();msg('Aligned '+mv.length+' shape(s) '+ALN[k]+' to the anchor.')}});
 $('fit').onclick=fit;
 function fit(){
   var w=cv.clientWidth,h=cv.clientHeight;
