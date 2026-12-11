@@ -24,7 +24,9 @@ input{width:56px}input.t{width:92px}
 #cv{flex:1;min-height:0;position:relative}
 canvas{position:absolute;inset:0;width:100%;height:100%;touch-action:none}
 #bot{background:var(--panel);border-top:1px solid var(--line);padding:4px 6px;display:flex;flex-direction:column;gap:4px;max-height:55vh;overflow:auto}
-#st{font-size:12px;line-height:1.3;max-height:32px;overflow:hidden}
+#st{display:flex;gap:6px;align-items:center;font-size:12px;line-height:1.3}
+#stt{flex:1;min-width:0;max-height:32px;overflow:hidden}
+#axs{display:flex;gap:2px;flex:none}#axs button{padding:3px 6px;font-size:12px}
 #st b{margin-right:6px}
 #tabs{display:flex;gap:4px}#tabs button{flex:1;padding:8px 4px}
 .row{display:flex;gap:4px;flex-wrap:wrap;align-items:center}
@@ -44,7 +46,8 @@ canvas{position:absolute;inset:0;width:100%;height:100%;touch-action:none}
 </div>
 <div id="cv"><canvas id="c"></canvas></div>
 <div id="bot">
-  <div id="st"><b id="info">none</b><span id="msg">Tap a shape to select it. Use the tabs below.</span></div>
+  <div id="st"><div id="stt"><b id="info">none</b><span id="msg">Tap a shape to select it. Use the tabs below.</span></div>
+    <div id="axs"><button class="p" data-a="f">Free</button><button data-a="x">X only</button><button data-a="y">Y only</button></div></div>
   <div class="row" id="drow" hidden><span class="lbl">Door</span>
     <select id="dk"><option value="single">Single door</option><option value="double">Double door</option></select>
     <select id="dh"><option value="a">Hinge: left/bottom</option><option value="b">Hinge: right/top</option></select>
@@ -159,12 +162,13 @@ function edgeAt(r,p){
   var x0=sx(r.x),x1=sx(r.x+r.w),yt=sy(r.y+r.h),yb=sy(r.y);
   function ds(px,py,ax,ay,bx,by){var dx=bx-ax,dy=by-ay,l=dx*dx+dy*dy,t=l?Math.max(0,Math.min(1,((px-ax)*dx+(py-ay)*dy)/l)):0;return Math.hypot(px-(ax+t*dx),py-(ay+t*dy))}
   var c=[['l',ds(p.x,p.y,x0,yt,x0,yb)],['r',ds(p.x,p.y,x1,yt,x1,yb)],['t',ds(p.x,p.y,x0,yt,x1,yt)],['b',ds(p.x,p.y,x0,yb,x1,yb)]];
-  c.sort(function(a,b){return a[1]-b[1]});return c[0][1]<=24?c[0][0]:null}
+  c=c.filter(function(q){return axis==='f'||(axis==='x'?(q[0]==='l'||q[0]==='r'):(q[0]==='t'||q[0]==='b'))});
+  c.sort(function(a,b){return a[1]-b[1]});return c.length&&c[0][1]<=24?c[0][0]:null}
 function drawHandles(){
   var r=get(sel);if(!rz||!r||r.locked)return;
   var x0=sx(r.x),x1=sx(r.x+r.w),yt=sy(r.y+r.h),yb=sy(r.y),mx=(x0+x1)/2,my=(yt+yb)/2;
   ctx.fillStyle='#fff';ctx.strokeStyle=css('--acc');ctx.lineWidth=2;
-  [[x0,my],[x1,my],[mx,yt],[mx,yb]].forEach(function(q){ctx.fillRect(q[0]-6,q[1]-6,12,12);ctx.strokeRect(q[0]-6,q[1]-6,12,12)})}
+  [['l',x0,my],['r',x1,my],['t',mx,yt],['b',mx,yb]].filter(function(q){return axis==='f'||(axis==='x'?(q[0]==='l'||q[0]==='r'):(q[0]==='t'||q[0]==='b'))}).forEach(function(q){ctx.fillRect(q[1]-6,q[2]-6,12,12);ctx.strokeRect(q[1]-6,q[2]-6,12,12)})}
 function doorOpts(){return {dk:$('dk').value,hg:$('dh').value,sw:$('ds').value}}
 function upd(){
   var r=get(sel);
@@ -178,18 +182,18 @@ function upd(){
 function hit(px,py){var x=wx(px),y=wy(py);for(var i=S.rects.length-1;i>=0;i--){var r=S.rects[i],qx=0,qy=0;if(r.type==='door'){var m=16/V.k;qx=Math.max(0,(m-r.w)/2);qy=Math.max(0,(m-r.h)/2)}if(x>=r.x-qx&&x<=r.x+r.w+qx&&y>=r.y-qy&&y<=r.y+r.h+qy)return r}return null}
 
 /* pointer handling */
-var P={},drag=null,pan=null,pinch=null,rsz=null,rz=false;
+var P={},drag=null,pan=null,pinch=null,rsz=null,rz=false,axis='f';
 function pos(e){var b=cv.getBoundingClientRect();return {x:e.clientX-b.left,y:e.clientY-b.top}}
 cv.addEventListener('pointerdown',function(e){
   cv.setPointerCapture(e.pointerId);var p=pos(e);P[e.pointerId]=p;
   var ids=Object.keys(P);
   if(ids.length===2){drag=null;pan=null;rsz=null;var a=P[ids[0]],b=P[ids[1]];pinch={d:Math.hypot(a.x-b.x,a.y-b.y),k:V.k};return}
   if(rz){var cs=get(sel);if(cs&&!cs.locked){var ed=edgeAt(cs,p);if(ed){snap();
-    rsz={id:cs.id,edge:ed,x0:cs.x,y0:cs.y,x1:cs.x+cs.w,y1:cs.y+cs.h,moved:false,
+    rsz={id:cs.id,edge:ed,x0:cs.x,y0:cs.y,x1:cs.x+cs.w,y1:cs.y+cs.h,moved:false,sx0:p.x,sy0:p.y,started:false,
       off:ed==='l'?wx(p.x)-cs.x:ed==='r'?wx(p.x)-(cs.x+cs.w):ed==='t'?wy(p.y)-(cs.y+cs.h):wy(p.y)-cs.y};draw();return}}}
   var r=hit(p.x,p.y);
   if(r&&(r.locked||rz)){sel=r.id;pan={x:p.x,y:p.y,ox:V.ox,oy:V.oy};upd()}
-  else if(r){sel=r.id;snap();drag={id:r.id,dx:wx(p.x)-r.x,dy:wy(p.y)-r.y,moved:false};upd()}
+  else if(r){sel=r.id;snap();drag={id:r.id,dx:wx(p.x)-r.x,dy:wy(p.y)-r.y,moved:false,x0:r.x,y0:r.y,sx0:p.x,sy0:p.y,started:false};upd()}
   else{sel=null;pan={x:p.x,y:p.y,ox:V.ox,oy:V.oy};upd()}
   draw();
 });
@@ -199,7 +203,7 @@ cv.addEventListener('pointermove',function(e){
   if(pinch&&ids.length===2){var a=P[ids[0]],b=P[ids[1]];var d=Math.hypot(a.x-b.x,a.y-b.y);
     var mx=(a.x+b.x)/2,my=(a.y+b.y)/2,wx0=wx(mx),wy0=wy(my);
     V.k=Math.max(2,Math.min(400,pinch.k*d/pinch.d));V.ox=mx-wx0*V.k;V.oy=my+wy0*V.k;draw();return}
-  if(rsz){var rr=get(rsz.id),tol=12/V.k,xs=[],ys=[];
+  if(rsz){if(!rsz.started){if(Math.hypot(p.x-rsz.sx0,p.y-rsz.sy0)<6)return;rsz.started=true}var rr=get(rsz.id),tol=12/V.k,xs=[],ys=[];
     S.rects.forEach(function(o){if(o.id!==rr.id){xs.push(o.x,o.x+o.w);ys.push(o.y,o.y+o.h)}});
     var sn=function(v,L){var best=v,bd=tol;L.forEach(function(q){var d=Math.abs(v-q);if(d<bd){bd=d;best=q}});return best},v;
     if(rsz.edge==='l'){v=Math.min(sn(wx(p.x)-rsz.off,xs),rsz.x1-0.01);rr.x=r2(v);rr.w=r2(rsz.x1-v)}
@@ -207,7 +211,7 @@ cv.addEventListener('pointermove',function(e){
     else if(rsz.edge==='t'){v=Math.max(sn(wy(p.y)-rsz.off,ys),rsz.y0+0.01);rr.h=r2(v-rsz.y0)}
     else{v=Math.min(sn(wy(p.y)-rsz.off,ys),rsz.y1-0.01);rr.y=r2(v);rr.h=r2(rsz.y1-v)}
     rsz.moved=true;draw();upd();msg(rr.w+' x '+rr.h+' m');return}
-  if(drag){var r=get(drag.id);var nx=wx(p.x)-drag.dx,ny=wy(p.y)-drag.dy;
+  if(drag){if(!drag.started){if(Math.hypot(p.x-drag.sx0,p.y-drag.sy0)<6)return;drag.started=true}var r=get(drag.id);var nx=wx(p.x)-drag.dx,ny=wy(p.y)-drag.dy;
     var t=12/V.k;
     S.rects.forEach(function(o){if(o.id===r.id)return;
       [[nx,o.x+o.w],[nx+r.w,o.x],[nx,o.x],[nx+r.w,o.x+o.w]].forEach(function(c){if(Math.abs(c[0]-c[1])<t){nx+=c[1]-c[0];t=0}});
@@ -216,7 +220,7 @@ cv.addEventListener('pointermove',function(e){
     S.rects.forEach(function(o){if(o.id===r.id)return;
       [[ny,o.y+o.h],[ny+r.h,o.y],[ny,o.y],[ny+r.h,o.y+o.h]].forEach(function(c){if(Math.abs(c[0]-c[1])<t){ny+=c[1]-c[0];t=0}});
     });
-    r.x=r2(nx);r.y=r2(ny);drag.moved=true;draw();upd();return}
+    if(axis==='x')ny=drag.y0;if(axis==='y')nx=drag.x0;r.x=r2(nx);r.y=r2(ny);drag.moved=true;draw();upd();return}
   if(pan){V.ox=pan.ox+p.x-pan.x;V.oy=pan.oy+p.y-pan.y;draw()}
 });
 function up(e){delete P[e.pointerId];if(Object.keys(P).length<2)pinch=null;
@@ -298,6 +302,9 @@ document.querySelectorAll('#tabs button').forEach(function(b){b.onclick=function
 $('nt').onchange=dvis;
 $('mn').onclick=function(){$('menu').hidden=!$('menu').hidden};
 if(window.ResizeObserver){new ResizeObserver(function(){resize()}).observe($('cv'))}
+document.querySelectorAll('#axs button').forEach(function(b){b.onclick=function(){axis=b.dataset.a;
+  document.querySelectorAll('#axs button').forEach(function(x){x.classList.toggle('p',x===b)});draw();
+  msg(axis==='f'?'Axis free.':axis==='x'?'X only: shapes move left/right only, and only the left/right edges can be dragged.':'Y only: shapes move up/down only, and only the top/bottom edges can be dragged.')}});
 $('fit').onclick=fit;
 function fit(){
   var w=cv.clientWidth,h=cv.clientHeight;
