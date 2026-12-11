@@ -54,7 +54,7 @@ canvas{position:absolute;inset:0;width:100%;height:100%;touch-action:none}
     <select id="ds"><option value="a">Swing: down/left</option><option value="b" selected>Swing: up/right</option></select></div>
   <div id="tp-add" hidden>
     <div class="row">W<input id="nw" type="number" step="0.01" value="0.5"> H<input id="nh" type="number" step="0.01" value="0.5">
-      <select id="nt"><option value="pillar">Pillar</option><option value="wall">Wall</option><option value="door">Door</option><option value="stair">Stair</option></select>
+      <select id="nt"><option value="pillar">Pillar</option><option value="wall">Wall</option><option value="door">Door</option><option value="stair">Stair</option><option value="border">Border (yellow)</option></select>
       <input class="t" id="nl" placeholder="label"></div>
     <div class="row" style="margin-top:4px"><button class="p" id="add">Add</button><button class="p" id="addrel">Add next to selected</button></div>
   </div>
@@ -84,7 +84,7 @@ var $=function(i){return document.getElementById(i)};
 var cv=$('c'),ctx=cv.getContext('2d');
 var S={rects:[],next:1};var sel=null,ref=null,dir='px';
 var V={ox:60,oy:300,k:40};
-var hist=[];var COL={pillar:'#7a7a7a',wall:'#b08968',door:'#2f9e44',stair:'#7048e8'};
+var hist=[];var COL={pillar:'#7a7a7a',wall:'#b08968',door:'#2f9e44',stair:'#7048e8',border:'#FFE600'};
 var KEY='floorlayout.v2',OLD='floorlayout.v1';var DB={cur:0,projects:[]};
 
 function cur(){for(var i=0;i<DB.projects.length;i++)if(DB.projects[i].id===DB.cur)return DB.projects[i];return DB.projects[0]}
@@ -136,6 +136,10 @@ function drawDoor(r,on){
   doorLeaves(r).forEach(function(l){
     ctx.fillStyle=col;ctx.beginPath();leafPts(l).forEach(function(q,i){i?ctx.lineTo(sx(q[0]),sy(q[1])):ctx.moveTo(sx(q[0]),sy(q[1]))});ctx.closePath();ctx.fill();
     ctx.strokeStyle=col;ctx.lineWidth=on?2:1;ctx.beginPath();arcPts(l,20).forEach(function(q,i){i?ctx.lineTo(sx(q[0]),sy(q[1])):ctx.moveTo(sx(q[0]),sy(q[1]))});ctx.stroke()})}
+var BT=0.05,BCOL='#FFE600';
+function drawBorder(X,Y,W,H){var t=Math.max(BT*V.k,1.5);ctx.fillStyle=BCOL;
+  if(W<=2*t||H<=2*t){ctx.fillRect(X,Y,W,H);return}
+  ctx.fillRect(X,Y,W,t);ctx.fillRect(X,Y+H-t,W,t);ctx.fillRect(X,Y+t,t,H-2*t);ctx.fillRect(X+W-t,Y+t,t,H-2*t)}
 var HP=null;
 function hatch(){if(!HP){var c=document.createElement('canvas');c.width=c.height=8;var g=c.getContext('2d');g.strokeStyle='#b5524a';g.lineWidth=1;g.beginPath();g.moveTo(0,8);g.lineTo(8,0);g.moveTo(-1,1);g.lineTo(1,-1);g.moveTo(7,9);g.lineTo(9,7);g.stroke();HP=ctx.createPattern(c,'repeat')}return HP}
 function css(n){return getComputedStyle(document.documentElement).getPropertyValue(n).trim()}
@@ -154,13 +158,14 @@ function draw(){
     var on=(r.id===sel||r.id===ref);
     if(r.type==='pillar'){ctx.fillStyle='#000';ctx.fillRect(X,Y,W,H)}
     else if(r.type==='wall'){ctx.fillStyle='#fff';ctx.fillRect(X,Y,W,H);ctx.fillStyle=hatch();ctx.fillRect(X,Y,W,H)}
+    else if(r.type==='border'){drawBorder(X,Y,W,H)}
     else if(r.type==='door'){drawDoor(r,on)}
     else{ctx.fillStyle=COL[r.type]||'#888';ctx.globalAlpha=.75;ctx.fillRect(X,Y,W,H);ctx.globalAlpha=1}
     if(on){ctx.lineWidth=3;ctx.strokeStyle=r.id===sel?css('--acc'):css('--ref');ctx.strokeRect(X,Y,W,H)}
-    else if(r.type!=='pillar'&&r.type!=='door'){ctx.lineWidth=r.type==='wall'?.6:1;ctx.strokeStyle=r.type==='wall'?'#000':css('--fg');ctx.strokeRect(X,Y,W,H)}
+    else if(r.type!=='pillar'&&r.type!=='door'&&r.type!=='border'){ctx.lineWidth=r.type==='wall'?.6:1;ctx.strokeStyle=r.type==='wall'?'#000':css('--fg');ctx.strokeRect(X,Y,W,H)}
     if(multi&&r.id!==sel&&ms.indexOf(r.id)>=0){ctx.setLineDash([6,3]);ctx.lineWidth=3;ctx.strokeStyle=css('--acc');ctx.strokeRect(X,Y,W,H);ctx.setLineDash([])}
     if(r.locked){ctx.fillStyle='#e03131';ctx.fillRect(X+W-7,Y,7,7)}
-    if(r.label&&W>34&&H>14){ctx.fillStyle=r.type==='wall'?'#000':'#fff';ctx.font='11px system-ui';ctx.fillText(r.label,X+3,Y+12)}
+    if(r.label&&W>34&&H>14){ctx.fillStyle=r.type==='wall'?'#000':r.type==='border'?css('--fg'):'#fff';ctx.font='11px system-ui';ctx.fillText(r.label,X+3,Y+12)}
   });
   drawHandles();
 }
@@ -187,7 +192,7 @@ function upd(){
   $('lk').textContent=r&&r.locked?'Unlock':'Lock';
   if(r){$('ew').value=r.w;$('eh').value=r.h}
 }
-function hit(px,py){var x=wx(px),y=wy(py);for(var i=S.rects.length-1;i>=0;i--){var r=S.rects[i],qx=0,qy=0;if(r.type==='door'){var m=16/V.k;qx=Math.max(0,(m-r.w)/2);qy=Math.max(0,(m-r.h)/2)}if(x>=r.x-qx&&x<=r.x+r.w+qx&&y>=r.y-qy&&y<=r.y+r.h+qy)return r}return null}
+function hit(px,py){var x=wx(px),y=wy(py);for(var i=S.rects.length-1;i>=0;i--){var r=S.rects[i],qx=0,qy=0;if(r.type==='border'){var mb=Math.max(BT,14/V.k);if(x>=r.x&&x<=r.x+r.w&&y>=r.y&&y<=r.y+r.h&&!(x>r.x+mb&&x<r.x+r.w-mb&&y>r.y+mb&&y<r.y+r.h-mb))return r;continue}if(r.type==='door'){var m=16/V.k;qx=Math.max(0,(m-r.w)/2);qy=Math.max(0,(m-r.h)/2)}if(x>=r.x-qx&&x<=r.x+r.w+qx&&y>=r.y-qy&&y<=r.y+r.h+qy)return r}return null}
 
 /* pointer handling */
 var P={},drag=null,pan=null,pinch=null,rsz=null,rz=false,axis='f',multi=false,ms=[],tap=null,dw=false,dh2=false;
@@ -387,7 +392,7 @@ function buildVsdx(){
   var a=1e9,b=1e9,c=-1e9,d=-1e9;
   S.rects.forEach(function(r){var q=r.type==='door'?doorBox(r):[r.x,r.y,r.x+r.w,r.y+r.h];a=Math.min(a,q[0]);b=Math.min(b,q[1]);c=Math.max(c,q[2]);d=Math.max(d,q[3])});
   var mg=1,W=(c-a)+2*mg,H=(d-b)+2*mg;
-  var types=['pillar','wall','door','stair'],lay=['Pillar','Wall','Door','Stair'];
+  var types=['pillar','wall','door','stair','border'],lay=['Pillar','Wall','Door','Stair','Border'];
   var NS="xmlns='http://schemas.microsoft.com/office/visio/2012/main' xmlns:r='http://schemas.openxmlformats.org/officeDocument/2006/relationships' xml:space='preserve'";
   function C(n,v,f,u){return "<Cell N='"+n+"' V='"+v+"'"+(f?" F='"+f+"'":'')+(u?" U='"+u+"'":'')+"/>"}
   var layers="<Section N='Layer'>";
@@ -408,7 +413,7 @@ function buildVsdx(){
     g+="</Section>";
     return "<Shape ID='"+(++nid)+"' Type='Shape' LineStyle='3' FillStyle='3' TextStyle='3'>"
       +C('PinX',wx_(x0)+w/2)+C('PinY',wy_(y0)+h/2)+C('Width',w)+C('Height',h)+C('LocPinX',w/2,'Width*0.5')+C('LocPinY',h/2,'Height*0.5')
-      +C('Angle','0')+C('FlipX','0')+C('FlipY','0')+C('ResizeMode','0')+C('ObjType','1')+C('LayerMember',2)+o.cells
+      +C('Angle','0')+C('FlipX','0')+C('FlipY','0')+C('ResizeMode','0')+C('ObjType','1')+C('LayerMember',(o.layer==null?2:o.layer))+o.cells
       +"<Section N='Character'><Row IX='0'>"+C('Size','0.0556')+"</Row></Section>"+g+(o.text?"<Text>"+esc(o.text)+"</Text>":'')+"</Shape>"}
   function doorXml(r){
     var x=poly([[r.x,r.y],[r.x+r.w,r.y],[r.x+r.w,r.y+r.h],[r.x,r.y+r.h]],true,{nofill:true,text:r.label||'',cells:C('FillPattern','0')+C('LineWeight','0.001388888888889')+C('LineColor','#808080')});
@@ -416,8 +421,14 @@ function buildVsdx(){
       x+=poly(leafPts(l),true,{cells:C('FillForegnd','#000000')+C('FillBkgnd','#000000')+C('FillPattern','1')+C('LinePattern','0')});
       x+=poly(arcPts(l,24),false,{nofill:true,cells:C('FillPattern','0')+C('LineWeight','0.003472222222222')+C('LineColor','#000000')})});
     return x}
+  function borderXml(r){
+    var t=0.05,Y='#FFE600';
+    if(r.w<=2*t||r.h<=2*t)return poly([[r.x,r.y],[r.x+r.w,r.y],[r.x+r.w,r.y+r.h],[r.x,r.y+r.h]],true,{layer:4,text:r.label||'',cells:C('FillForegnd',Y)+C('FillBkgnd',Y)+C('FillPattern','1')+C('LinePattern','0')});
+    var i=t/2;
+    return poly([[r.x+i,r.y+i],[r.x+r.w-i,r.y+i],[r.x+r.w-i,r.y+r.h-i],[r.x+i,r.y+r.h-i]],true,{layer:4,nofill:true,text:r.label||'',cells:C('FillPattern','0')+C('LinePattern','1')+C('LineColor',Y)+C('LineWeight','0.01968503937007874')})}
   S.rects.forEach(function(r,i){
     if(r.type==='door'){shapes+=doorXml(r);return}
+    if(r.type==='border'){shapes+=borderXml(r);return}
     var w=r.w*IN,h=r.h*IN,px=(r.x-a+mg)*IN+w/2,py=(r.y-b+mg)*IN+h/2;
     var li=Math.max(0,types.indexOf(r.type));
     var txt=r.label||'';
