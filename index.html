@@ -42,6 +42,8 @@ canvas{position:absolute;inset:0;width:100%;height:100%;touch-action:none}
 <div id="menu" hidden>
   <div class="row"><input class="t" id="pn" placeholder="floor name"><button id="pnew">New floor</button><button id="pren">Rename</button><button id="pdel">Delete floor</button></div>
   <div class="row"><button id="bk">Backup</button><button id="rs">Restore</button><button id="lkall">Lock all</button><button id="ulall">Unlock all</button></div>
+  <div class="row"><button id="iv">Import Visio: update this floor</button><button id="ivn">Import Visio: as new floor</button></div>
+  <input type="file" id="fv" hidden>
   <input type="file" id="fi" accept=".json" hidden>
 </div>
 <div id="cv"><canvas id="c"></canvas></div>
@@ -382,6 +384,100 @@ $('pdel').onclick=function(){
   if($('pn').value.trim().toLowerCase()!==String(cur().name).toLowerCase()){msg('To delete "'+cur().name+'", type its exact name in the name box, then press Delete.');return}
   var id=DB.cur;DB.projects=DB.projects.filter(function(p){return p.id!==id});$('pn').value='';openPj(DB.projects[0].id);msg('Floor deleted.')};
 
+/* vsdx import */
+var FLRE=/^FL_(\d+)_([0-4])_(-?[\d.]+)_(-?[\d.]+)_(-?[\d.]+)_(-?[\d.]+)_(\d+)_([01])_([01])_([01])_([01])$/;
+var TYPES=['pillar','wall','door','stair','border'];
+function xcell(sh,n){for(var i=0;i<sh.children.length;i++){var c=sh.children[i];if(c.localName==='Cell'&&c.getAttribute('N')===n){var v=parseFloat(c.getAttribute('V'));return isNaN(v)?undefined:v}}return undefined}
+function xraw(sh,n){for(var i=0;i<sh.children.length;i++){var c=sh.children[i];if(c.localName==='Cell'&&c.getAttribute('N')===n)return c.getAttribute('V')}return null}
+function xtext(sh){for(var i=0;i<sh.children.length;i++){if(sh.children[i].localName==='Text')return (sh.children[i].textContent||'').replace(/\s+/g,' ').trim()}return ''}
+function xml(t){var d=new DOMParser().parseFromString(t,'application/xml');if(d.getElementsByTagName('parsererror').length)throw new Error('bad xml');return d}
+function layerNames(doc){var m={};var secs=doc.getElementsByTagName('Section');
+  for(var i=0;i<secs.length;i++){if(secs[i].getAttribute('N')==='Layer'){var rows=secs[i].children;
+    for(var j=0;j<rows.length;j++){if(rows[j].localName!=='Row')continue;var ix=parseInt(rows[j].getAttribute('IX'),10),nm=xraw(rows[j],'Name');if(!isNaN(ix)&&nm)m[ix]=nm.toLowerCase()}}}
+  return m}
+function collect(parent,off,out,lay){
+  for(var i=0;i<parent.children.length;i++){var sh=parent.children[i];if(sh.localName!=='Shape')continue;
+    var ty=sh.getAttribute('Type');if(ty==='Guide')continue;
+    var kids=null;for(var k=0;k<sh.children.length;k++)if(sh.children[k].localName==='Shapes')kids=sh.children[k];
+    var w=xcell(sh,'Width'),h=xcell(sh,'Height'),px=xcell(sh,'PinX'),py=xcell(sh,'PinY');
+    var lx=xcell(sh,'LocPinX'),ly=xcell(sh,'LocPinY');if(lx===undefined&&w!==undefined)lx=w/2;if(ly===undefined&&h!==undefined)ly=h/2;
+    if(ty==='Group'&&kids&&px!==undefined&&py!==undefined){collect(kids,{x:off.x+px-(lx||0),y:off.y+py-(ly||0)},out,lay);continue}
+    if(w===undefined||h===undefined||px===undefined||py===undefined)continue;
+    var an=xcell(sh,'Angle')||0,c=Math.cos(an),s2=Math.sin(an),ex=w/2-lx,ey=h/2-ly;
+    var cx=px+off.x+ex*c-ey*s2,cy=py+off.y+ex*s2+ey*c;
+    var bw=Math.abs(w*c)+Math.abs(h*s2),bh=Math.abs(w*s2)+Math.abs(h*c);
+    var lm=xraw(sh,'LayerMember'),ln=null;if(lm!==null&&lm!==''){var li=parseInt(String(lm).split(';')[0],10);if(!isNaN(li))ln=lay[li]||null}
+    out.push({name:sh.getAttribute('NameU')||sh.getAttribute('Name')||'',cx:cx,cy:cy,w:bw,h:bh,label:xtext(sh),layer:ln})}}
+function readVsdx(buf){
+  return JSZip.loadAsync(buf).then(function(z){
+    var names=Object.keys(z.files).filter(function(n){return /^visio\/pages\/page\d+\.xml$/.test(n)});
+    if(!names.length)throw new Error('no page');
+    names.sort(function(a,b){return parseInt(a.replace(/\D/g,''),10)-parseInt(b.replace(/\D/g,''),10)});
+    var pg=z.file('visio/pages/pages.xml');
+    return Promise.all([Promise.all(names.map(function(n){return z.file(n).async('string')})),pg?pg.async('string'):Promise.resolve('')]).then(function(r){
+      var lay={};try{if(r[1])lay=layerNames(xml(r[1]))}catch(e){}
+      var best=null;
+      for(var i=0;i<r[0].length;i++){var out=[];var doc=xml(r[0][i]);var root=doc.getElementsByTagName('Shapes')[0];
+        if(root)collect(root,{x:0,y:0},out,lay);
+        var tg=out.filter(function(o){return FLRE.test(o.name)||/^FLP_\d+$/.test(o.name)}).length;
+        if(!best||tg>best.tg)best={out:out,tg:tg};if(tg>0)break}
+      return best.out})})}
+function itemsToRects(out){
+  var IN2=39.37007874015748,tags=[],un=[];
+  out.forEach(function(o){
+    if(/^FLP_\d+$/.test(o.name))return;
+    var m=FLRE.exec(o.name);
+    var x=(o.cx-o.w/2)/IN2,y=(o.cy-o.h/2)/IN2,w=o.w/IN2,h=o.h/IN2;
+    if(m){tags.push({id:parseInt(m[1],10),t:parseInt(m[2],10),x0:parseFloat(m[3]),y0:parseFloat(m[4]),ox:parseFloat(m[5]),oy:parseFloat(m[6]),nx:parseInt(m[7],10),lk:m[8]==='1',dk:m[9]==='1',hg:m[10]==='1',sw:m[11]==='1',x:x,y:y,w:w,h:h,label:o.label})}
+    else un.push({x:x,y:y,w:w,h:h,label:o.label,layer:o.layer})});
+  var ox=0,oy=0,nx=0,corr={x:0,y:0};
+  if(tags.length){ox=tags[0].ox;oy=tags[0].oy;tags.forEach(function(t){nx=Math.max(nx,t.nx)});
+    if(tags.length>=3){var cnt={},best=null;tags.forEach(function(t){var k=r2(t.x+ox-t.x0)+'|'+r2(t.y+oy-t.y0);cnt[k]=(cnt[k]||0)+1;if(!best||cnt[k]>cnt[best])best=k});
+      if(cnt[best]>tags.length/2){var q=best.split('|');corr={x:parseFloat(q[0]),y:parseFloat(q[1])}}}}
+  var res=[];
+  tags.forEach(function(t){res.push({id:t.id,type:TYPES[t.t],x:r2(t.x+ox-corr.x),y:r2(t.y+oy-corr.y),w:r2(t.w),h:r2(t.h),label:t.label,tag:t})});
+  var okUn=un.filter(function(u){return u.layer&&u.layer!=='door'&&TYPES.indexOf(u.layer)>=0&&u.w>0.005&&u.h>0.005});
+  var skipped=un.length-okUn.length;
+  if(!tags.length&&okUn.length){var mx=1e9,my=1e9;okUn.forEach(function(u){mx=Math.min(mx,u.x);my=Math.min(my,u.y)});ox=-mx;oy=-my}
+  okUn.forEach(function(u){res.push({id:null,type:u.layer,x:r2(u.x+ox-corr.x),y:r2(u.y+oy-corr.y),w:r2(u.w),h:r2(u.h),label:u.label,tag:null})});
+  return {rects:res,tagged:tags.length,skipped:skipped,nx:nx}}
+function mkRect(it,id){var r={id:id,x:it.x,y:it.y,w:it.w,h:it.h,type:it.type,label:it.label||''};
+  if(it.tag){if(it.tag.lk)r.locked=true;if(it.type==='door'){r.dk=it.tag.dk?'double':'single';r.hg=it.tag.hg?'b':'a';r.sw=it.tag.sw?'b':'a'}}
+  else if(it.type==='door'){r.dk='single';r.hg='a';r.sw='b'}
+  return r}
+function importBuffer(buf,mode,fname){
+  return readVsdx(buf).then(function(out){
+    var R=itemsToRects(out);
+    if(!R.rects.length){msg('No shapes found in this file. Use a .vsdx exported from this app.');return}
+    if(mode==='new'){
+      cur().data=S;var p=mk(String(fname||'Imported').replace(/\.[^.]+$/,'')||'Imported');
+      var used={},ns=1,list=[];
+      R.rects.forEach(function(it){var id=(it.id!=null&&!used[it.id])?it.id:null;if(id!=null)used[id]=1;it._id=id});
+      R.rects.forEach(function(it){var id=it._id;if(id==null){do{id=ns++}while(used[id]);used[id]=1}list.push(mkRect(it,id))});
+      var mxid=0;list.forEach(function(r){mxid=Math.max(mxid,r.id)});
+      p.data={rects:list,next:mxid+1};openPj(p.id);msg('Imported '+list.length+' shape(s) as new floor "'+p.name+'".'+(R.skipped?' '+R.skipped+' unsupported shape(s) skipped.':''));return}
+    /* update the current floor */
+    if(!R.tagged){msg('This file has no app tags (exported before this feature?). Use "as new floor", or export again from the app first.');return}
+    var match=0,seenT={};R.rects.forEach(function(it){if(it.id!=null&&get(it.id))match++});
+    if(match<R.tagged/2){msg('This file does not match the current floor ('+match+' of '+R.tagged+' shapes found). Switch to the right floor, or use "as new floor".');return}
+    snap();var up=0,add=0,rm=0,gone=0,dupe=0,seen={};
+    R.rects.forEach(function(it){
+      if(it.id!=null&&!seen[it.id]){seen[it.id]=1;var ex=get(it.id);
+        if(ex){if(ex.x!==it.x||ex.y!==it.y||ex.w!==it.w||ex.h!==it.h||(ex.label||'')!==(it.label||'')){ex.x=it.x;ex.y=it.y;ex.w=it.w;ex.h=it.h;ex.label=it.label||'';up++}}
+        else if(it.id>=R.nx){S.rects.push(mkRect(it,it.id));S.next=Math.max(S.next,it.id+1);add++}
+        else gone++}
+      else if(S.rects.some(function(r){return r.type===it.type&&Math.abs(r.x-it.x)<0.0006&&Math.abs(r.y-it.y)<0.0006&&Math.abs(r.w-it.w)<0.0006&&Math.abs(r.h-it.h)<0.0006})){dupe++}
+      else{S.rects.push(mkRect(it,S.next++));add++}});
+    var keep=[];S.rects.forEach(function(r){if(r.id<R.nx&&!seen[r.id]){rm++}else keep.push(r)});S.rects=keep;
+    sel=null;ms=[];ref=(ref!=null&&get(ref))?ref:null;save();
+    msg('Visio import: '+up+' updated, '+add+' added, '+rm+' removed.'+(gone?' '+gone+' skipped (deleted in the app after export).':'')+(dupe?' '+dupe+' new shape(s) already present.':'')+(R.skipped?' '+R.skipped+' unsupported shape(s) skipped.':'')+' Undo reverses it.')})
+  .catch(function(e){msg('Could not read this file. Is it a .vsdx saved by Visio or exported from this app?')})}
+var ivMode='update';
+$('iv').onclick=function(){ivMode='update';$('fv').click()};
+$('ivn').onclick=function(){ivMode='new';$('fv').click()};
+$('fv').onchange=function(){var f=$('fv').files[0];if(!f)return;var rd=new FileReader();
+  rd.onload=function(){importBuffer(rd.result,ivMode,f.name)};rd.readAsArrayBuffer(f);$('fv').value=''};
+
 /* vsdx export */
 var IN=39.37007874015748;
 function esc(s){return String(s).replace(/&/g,'&amp;').replace(/</g,'&lt;').replace(/>/g,'&gt;').replace(/"/g,'&quot;').replace(/'/g,'&apos;')}
@@ -402,6 +498,8 @@ function buildVsdx(){
   var sheet="<PageSheet LineStyle='0' FillStyle='0' TextStyle='0'>"+C('PageWidth',W*IN)+C('PageHeight',H*IN)+C('ShdwOffsetX','0.1181102362204724')+C('ShdwOffsetY','-0.1181102362204724')
     +C('PageScale',IN/100,'','MM')+C('DrawingScale',IN,'','MM')+C('DrawingSizeType','0')+C('DrawingScaleType','0')+C('InhibitSnap','0')+C('PageLockReplace','0','','BOOL')+C('PageLockDuplicate','0','','BOOL')+C('UIVisibility','0')+C('ShdwType','0')+C('ShdwObliqueAngle','0')+C('ShdwScaleFactor','1')+C('DrawingResizeType','1')+C('PageShapeSplit','1')+layers+"</PageSheet>";
   var shapes='',nid=0;
+  var TYN={pillar:0,wall:1,door:2,stair:3,border:4};
+  function nameFor(r){return 'FL_'+[r.id,TYN[r.type]==null?1:TYN[r.type],r2(r.x),r2(r.y),r2(a-mg),r2(b-mg),S.next||0,r.locked?1:0,(r.type==='door'&&r.dk==='double')?1:0,(r.type==='door'&&r.hg==='b')?1:0,(r.type==='door'&&r.sw!=='a')?1:0].join('_')}
   function wx_(x){return (x-a+mg)*IN}
   function wy_(y){return (y-b+mg)*IN}
   function poly(pts,closed,o){
@@ -411,28 +509,44 @@ function buildVsdx(){
     pts.forEach(function(q,k){g+="<Row T='"+(k?'LineTo':'MoveTo')+"' IX='"+(k+1)+"'>"+C('X',(q[0]-x0)*IN)+C('Y',(q[1]-y0)*IN)+"</Row>"});
     if(closed)g+="<Row T='LineTo' IX='"+(pts.length+1)+"'>"+C('X',(pts[0][0]-x0)*IN)+C('Y',(pts[0][1]-y0)*IN)+"</Row>";
     g+="</Section>";
-    return "<Shape ID='"+(++nid)+"' Type='Shape' LineStyle='3' FillStyle='3' TextStyle='3'>"
+    return "<Shape ID='"+(++nid)+"'"+(o.name?" NameU='"+o.name+"' Name='"+o.name+"'":'')+" Type='Shape' LineStyle='3' FillStyle='3' TextStyle='3'>"
       +C('PinX',wx_(x0)+w/2)+C('PinY',wy_(y0)+h/2)+C('Width',w)+C('Height',h)+C('LocPinX',w/2,'Width*0.5')+C('LocPinY',h/2,'Height*0.5')
       +C('Angle','0')+C('FlipX','0')+C('FlipY','0')+C('ResizeMode','0')+C('ObjType','1')+C('LayerMember',(o.layer==null?2:o.layer))+o.cells
       +"<Section N='Character'><Row IX='0'>"+C('Size','0.0556')+"</Row></Section>"+g+(o.text?"<Text>"+esc(o.text)+"</Text>":'')+"</Shape>"}
   function doorXml(r){
-    var x=poly([[r.x,r.y],[r.x+r.w,r.y],[r.x+r.w,r.y+r.h],[r.x,r.y+r.h]],true,{nofill:true,text:r.label||'',cells:C('FillPattern','0')+C('LineWeight','0.001388888888889')+C('LineColor','#808080')});
+    var x=poly([[r.x,r.y],[r.x+r.w,r.y],[r.x+r.w,r.y+r.h],[r.x,r.y+r.h]],true,{nofill:true,name:nameFor(r),text:r.label||'',cells:C('FillPattern','0')+C('LineWeight','0.001388888888889')+C('LineColor','#808080')});
     doorLeaves(r).forEach(function(l){
-      x+=poly(leafPts(l),true,{cells:C('FillForegnd','#000000')+C('FillBkgnd','#000000')+C('FillPattern','1')+C('LinePattern','0')});
-      x+=poly(arcPts(l,24),false,{nofill:true,cells:C('FillPattern','0')+C('LineWeight','0.003472222222222')+C('LineColor','#000000')})});
+      x+=poly(leafPts(l),true,{name:'FLP_'+r.id,cells:C('FillForegnd','#000000')+C('FillBkgnd','#000000')+C('FillPattern','1')+C('LinePattern','0')});
+      x+=poly(arcPts(l,24),false,{nofill:true,name:'FLP_'+r.id,cells:C('FillPattern','0')+C('LineWeight','0.003472222222222')+C('LineColor','#000000')})});
     return x}
   function borderXml(r){
-    var t=0.05,Y='#FFE600';
-    if(r.w<=2*t||r.h<=2*t)return poly([[r.x,r.y],[r.x+r.w,r.y],[r.x+r.w,r.y+r.h],[r.x,r.y+r.h]],true,{layer:4,text:r.label||'',cells:C('FillForegnd',Y)+C('FillBkgnd',Y)+C('FillPattern','1')+C('LinePattern','0')});
-    var i=t/2;
-    return poly([[r.x+i,r.y+i],[r.x+r.w-i,r.y+i],[r.x+r.w-i,r.y+r.h-i],[r.x+i,r.y+r.h-i]],true,{layer:4,nofill:true,text:r.label||'',cells:C('FillPattern','0')+C('LinePattern','1')+C('LineColor',Y)+C('LineWeight','0.01968503937007874')})}
+    var t=0.05,w=r.w*IN,h=r.h*IN,px=(r.x-a+mg)*IN+w/2,py=(r.y-b+mg)*IN+h/2,nm=nameFor(r),Y='#FFE600';
+    var head="<Shape ID='"+(++nid)+"' NameU='"+nm+"' Name='"+nm+"' Type='Shape' LineStyle='3' FillStyle='3' TextStyle='3'>"
+      +C('PinX',px)+C('PinY',py)+C('Width',w)+C('Height',h)+C('LocPinX',w/2,'Width*0.5')+C('LocPinY',h/2,'Height*0.5')
+      +C('Angle','0')+C('FlipX','0')+C('FlipY','0')+C('ResizeMode','0')+C('ObjType','1')+C('LayerMember',4);
+    var tail=(r.label?"<Text>"+esc(r.label)+"</Text>":'')+"</Shape>";
+    var chr="<Section N='Character'><Row IX='0'>"+C('Size','0.0556')+"</Row></Section>";
+    if(r.w<=2*t||r.h<=2*t)
+      return head+C('FillForegnd',Y)+C('FillBkgnd',Y)+C('FillPattern','1')+C('LinePattern','0')+chr
+        +"<Section N='Geometry' IX='0'>"+C('NoFill','0')+C('NoLine','0')+C('NoShow','0')+C('NoSnap','0')+C('NoQuickDrag','0')
+        +"<Row T='RelMoveTo' IX='1'>"+C('X','0')+C('Y','0')+"</Row><Row T='RelLineTo' IX='2'>"+C('X','1')+C('Y','0')+"</Row>"
+        +"<Row T='RelLineTo' IX='3'>"+C('X','1')+C('Y','1')+"</Row><Row T='RelLineTo' IX='4'>"+C('X','0')+C('Y','1')+"</Row>"
+        +"<Row T='RelLineTo' IX='5'>"+C('X','0')+C('Y','0')+"</Row></Section>"+tail;
+    var i=(t/2)*IN,is=i.toFixed(12);
+    return head+C('FillPattern','0')+C('LinePattern','1')+C('LineColor',Y)+C('LineWeight','0.01968503937007874')+chr
+      +"<Section N='Geometry' IX='0'>"+C('NoFill','1')+C('NoLine','0')+C('NoShow','0')+C('NoSnap','0')+C('NoQuickDrag','0')
+      +"<Row T='MoveTo' IX='1'>"+C('X',i)+C('Y',i)+"</Row>"
+      +"<Row T='LineTo' IX='2'>"+C('X',w-i,'Width-'+is)+C('Y',i)+"</Row>"
+      +"<Row T='LineTo' IX='3'>"+C('X',w-i,'Width-'+is)+C('Y',h-i,'Height-'+is)+"</Row>"
+      +"<Row T='LineTo' IX='4'>"+C('X',i)+C('Y',h-i,'Height-'+is)+"</Row>"
+      +"<Row T='LineTo' IX='5'>"+C('X',i)+C('Y',i)+"</Row></Section>"+tail}
   S.rects.forEach(function(r,i){
     if(r.type==='door'){shapes+=doorXml(r);return}
     if(r.type==='border'){shapes+=borderXml(r);return}
     var w=r.w*IN,h=r.h*IN,px=(r.x-a+mg)*IN+w/2,py=(r.y-b+mg)*IN+h/2;
     var li=Math.max(0,types.indexOf(r.type));
     var txt=r.label||'';
-    shapes+="<Shape ID='"+(++nid)+"' Type='Shape' LineStyle='3' FillStyle='3' TextStyle='3'>"
+    shapes+="<Shape ID='"+(++nid)+"' NameU='"+nameFor(r)+"' Name='"+nameFor(r)+"' Type='Shape' LineStyle='3' FillStyle='3' TextStyle='3'>"
       +C('PinX',px)+C('PinY',py)+C('Width',w)+C('Height',h)+C('LocPinX',w/2,'Width*0.5')+C('LocPinY',h/2,'Height*0.5')
       +C('Angle','0')+C('FlipX','0')+C('FlipY','0')+C('ResizeMode','0')+C('ObjType','1')
       +C('LayerMember',li)+(r.type==='pillar'?C('FillForegnd','#000000')+C('FillBkgnd','#000000')+C('FillPattern','1')+C('LinePattern','0'):r.type==='wall'?C('FillForegnd','#B5524A')+C('FillBkgnd','#FFFFFF')+C('FillPattern','16')+C('LineWeight','0.001388888888889')+C('LineColor','#000000'):C('FillForegnd',COL[r.type]||'#888888'))
